@@ -14,14 +14,18 @@ Per patch:
     in front and behind along that axis, so a wall lying on a cell boundary is not
     split in two);
   * expected sub-cells in observed free space are dropped: the surface ends there;
-  * fill = hit / expected at sub-cell sizes g/nb, 2g/nb, 4g/nb, g (2.5, 5, 10, 20 cm);
-  * achieved spacing = the finest size with fill >= FILL_OK.
+  * fill = hit / expected at sub-cell sizes g/nb, 2g/nb, 4g/nb, g (s/2, s, 2s, 4s);
+  * achieved spacing = the finest size with fill >= FILL_OK (default 1.0: no empty
+    sub-cells allowed, giving a clean geometric upper bound on the worst-case gap:
+    <= sqrt(2)*s on axis-aligned walls/floors and <= sqrt(2)*s/|n_dom| on tilted
+    surfaces; two-plane edges are graded against their dominant plane).
 """
 import numpy as np
+from scipy import ndimage
 
 from .store import DIRS
 
-FILL_OK = 0.9
+FILL_OK = 1.0               # strict: no empty sub-cell allowed (clean gap bound)
 PLANE_SIGMA = 0.04          # m, a patch thicker than this is not treated as one plane
 MIN_EXPECTED = 8            # sub-cells; smaller plane fragments are slivers and are skipped
 OFFS27 = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)]
@@ -43,7 +47,7 @@ def _plane(M):
     return c, np.maximum(w, 0.0), v, C
 
 
-def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None):
+def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL_OK):
     """Per-patch quality. Returns a dict of arrays over the patches kept.
     G: dense occupancy labels (grid.dense); if given, expected sub-cells that lie in
     observed free space are dropped, so the end of a surface is not counted as a gap."""
@@ -118,13 +122,12 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None):
             hit[ok] |= V["mask"][r[ok], d]
         H[m] = hit.reshape(-1, nb, nb)
     if G is not None:
-        # ...and only where the surrounding 10 cm block has no point at all. OctoMap turns
-        # cells of a surface seen at a grazing angle "free" (more rays pass than end there);
-        # those cells do hold points, so they stay expected.
+        # ...and only where the surrounding 10 cm neighbourhood has no point at all. OctoMap
+        # turns cells of a surface seen at a grazing angle "free" (more rays pass than end
+        # there); those cells do hold points, so they stay expected. Works for any custom g.
         kb = max(1, int(round(0.10 / (g / nb))))
-        if nb % kb == 0:
-            blk = H.reshape(N, nb // kb, kb, nb // kb, kb).any(axis=(2, 4))
-            blk = np.repeat(np.repeat(blk, kb, 1), kb, 2)
+        if kb > 1:
+            blk = ndimage.maximum_filter(H, size=(1, kb, kb))
         else:
             blk = H
         E &= ~(FR & ~blk)
@@ -142,7 +145,7 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None):
         levels.append(g * k / nb)
         k *= 2
     levels = np.array(levels)
-    okf = fills[:, :len(levels)] >= FILL_OK
+    okf = fills[:, :len(levels)] >= fill_ok - 1e-9
     achieved = np.where(okf.any(1), levels[np.argmax(okf, axis=1)], np.inf)
 
     # views: closest range among directions within the incidence limit

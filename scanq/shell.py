@@ -55,15 +55,29 @@ class Lookup:
         return np.where(self.k[pos] == k, self.o[pos], -1)
 
 
-def classify(Q, floor_z):
-    """Class per patch (see the module text)."""
-    nz = np.abs(Q["normal"][:, 2]); h = Q["centre"][:, 2] - floor_z
+def classify(Q, floor_z, sensor_h=1.55, F=None):
+    """Class per patch using signed normal orientation and adaptive/local floor height.
+    Signed normal_z distinguishes ceilings (facing down, nz < -0.8, above sensor) from
+    table tops / shelves (facing up, nz > 0.8) even in low-ceiling rooms (< 2.2 m)."""
+    nz_s = Q["normal"][:, 2]
+    nz = np.abs(nz_s)
+    if F is not None and F.get("floor_z_xy") is not None:
+        fz_xy = F["floor_z_xy"]
+        ij = np.floor(Q["centre"][:, :2] / F["res"]).astype(np.int64) - F["gl"]
+        ij[:, 0] = np.clip(ij[:, 0], 0, fz_xy.shape[0] - 1)
+        ij[:, 1] = np.clip(ij[:, 1], 0, fz_xy.shape[1] - 1)
+        h = Q["centre"][:, 2] - fz_xy[ij[:, 0], ij[:, 1]]
+    else:
+        h = Q["centre"][:, 2] - floor_z
     flat = Q["planar"]
+    ceil_min_h = max(1.60, float(sensor_h) + 0.12)
     c = np.full(len(nz), OTHER_FLAT, np.int8)
     c[nz < 0.35] = WALL
-    c[(nz > 0.8) & (h < 0.3)] = FLOOR
-    c[(nz > 0.8) & (h >= 0.3) & (h < 2.2)] = TOP
-    c[(nz > 0.8) & (h >= 2.2)] = CEILING
+    c[(nz_s > 0.8) & (h < 0.30)] = FLOOR
+    c[(nz_s < -0.8) & (h >= ceil_min_h)] = CEILING
+    # Horizontal mid-height surfaces (table tops, seats, shelves, desk undersides)
+    horiz = nz > 0.8
+    c[horiz & (c != FLOOR) & (c != CEILING)] = TOP
     c[~flat] = CLUTTER
     # edges: a not-flat patch with at least EDGE_MIN neighbours of each of two building surfaces
     look = Lookup(Q["ijk"])
@@ -92,17 +106,34 @@ def is_thing(cls):
 
 def columns(G, F):
     """2-D masks at the grid resolution: thing (a low object stands there, next to floor a
-    person fits on) and wall (occupied well above head height)."""
+    person fits on) and wall (occupied up to near-ceiling height). Adapts to room height."""
     L, gl, res = G["L"], G["gl"], G["res"]
     fz = F["floor_z"]
-    def k(z):
-        return int(np.clip(np.round((fz + z) / res) - gl[2], 0, L.shape[2]))
+    cz = F.get("ceil_z")
+    room_h = max((cz - fz) if cz is not None else 3.0, 1.8)
+    thing_top = min(THING_TOP_M, 0.75 * room_h)
+    wall_hi = min(room_h - 0.12, WALL_SPAN[1])
+    wall_lo = min(thing_top, max(0.8, wall_hi - 0.4))
     occ = L == 1
-    low = occ[:, :, k(0.3):k(THING_TOP_M)].any(2)
-    # (a thin wall wanders between neighbouring columns over its height: count a layer as
-    # occupied if the column or one next to it is)
-    span = ndimage.maximum_filter(occ[:, :, k(WALL_SPAN[0]):k(WALL_SPAN[1])], size=(3, 3, 1))
-    wall = span.mean(2) >= WALL_SPAN_MIN
+    if F.get("floor_z_xy") is None:
+        def k(z):
+            return int(np.clip(np.round((fz + z) / res) - gl[2], 0, L.shape[2]))
+        low = occ[:, :, k(0.3):k(thing_top)].any(2)
+        w0, w1 = k(wall_lo), max(k(wall_hi), k(wall_lo) + 1)
+        span = ndimage.maximum_filter(occ[:, :, w0:w1], size=(3, 3, 1))
+        wall = span.mean(2) >= WALL_SPAN_MIN
+    else:
+        fz_xy = F["floor_z_xy"]
+        nz_g = L.shape[2]
+        kz = np.arange(nz_g, dtype=np.int32)[None, None, :]
+        k_lo = np.clip(np.round((fz_xy + 0.3) / res).astype(np.int32) - gl[2], 0, nz_g - 1)[:, :, None]
+        k_top = np.clip(np.round((fz_xy + thing_top) / res).astype(np.int32) - gl[2], 1, nz_g)[:, :, None]
+        low = (occ & (kz >= k_lo) & (kz < k_top)).any(2)
+        k_w0 = np.clip(np.round((fz_xy + wall_lo) / res).astype(np.int32) - gl[2], 0, nz_g - 1)[:, :, None]
+        k_w1 = np.clip(np.round((fz_xy + wall_hi) / res).astype(np.int32) - gl[2], 1, nz_g)[:, :, None]
+        in_w = (kz >= k_w0) & (kz < np.maximum(k_w1, k_w0 + 1))
+        occ_d = ndimage.maximum_filter(occ, size=(3, 3, 1))
+        wall = (in_w & occ_d).sum(2) / np.maximum(in_w.sum(2), 1) >= WALL_SPAN_MIN
     cand = low & ~wall
     # things stand in the room: connected, through thing columns and gaps too narrow to walk,
     # to floor a person fits on, and not deeper than a piece of furniture

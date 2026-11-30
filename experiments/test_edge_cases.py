@@ -1,0 +1,405 @@
+"""Adversarial multi-building & edge-case stress test suite for scanq.
+
+    python experiments/test_edge_cases.py
+
+Tests 8 challenging scenarios that expose hidden hardcoded assumptions:
+  1. ground_floor    : 1st-floor room with windows onto a flat street/sidewalk at z=0
+  2. low_ceiling     : 2.08 m basement room (tests hardcoded 2.2 m ceiling & 2.0-3.2 wall span)
+  3. high_hall       : 5.20 m lecture hall (tests tall ceiling & upper wall range)
+  4. rotated_45      : 45-deg rotated office (tests non-axis-aligned walls, quality & presumed wall)
+  5. level_robot     : 0-deg level-mounted LiDAR (Unitree Go2 style; tests hardcoded motion_gain=3.2)
+  6. split_level     : two rooms connected by a +0.55 m ramp (tests global scalar floor_z)
+  7. custom_s        : custom spacing s=0.04 m (g=0.16 m) and s=0.08 m (g=0.32 m) + HTML overlay alignment
+  8. zero_def_cramped: tiny thoroughly scanned room (0 actions / 100% edge case) + tight 0.65 m corridor
+
+Each test prints PASS / FAIL with quantitative diagnostics and writes experiments/edge_case_results.json.
+"""
+import json
+import math
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+import open3d as o3d
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+
+from scanq import assess as A, report, sensor  # noqa: E402
+from experiments.sim_scan import (  # noqa: E402
+    GT_CEILING, GT_FLOOR, GT_FURNITURE, GT_OUTSIDE, GT_WALL,
+    SceneBuilder, build_scanq_state, eval_gt_coverage, sample_gt_building,
+    simulate_walk, waypoints_to_traj,
+)
+
+
+def _run_sim(name, sb, wp, speed=0.80, tilt_deg=32.0, sensor_h=1.55, s_req=0.05,
+             g=None, spec=sensor.RAVEN, assess_kw=None):
+    mesh, V, T, L, boxes = sb.build()
+    rc = o3d.t.geometry.RaycastingScene()
+    rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    t, p, R_rot = waypoints_to_traj(wp, speed=speed, hz=10.0, sensor_h=sensor_h, tilt_deg=tilt_deg)
+    sweeps, pts, _ = simulate_walk(rc, t, p, R_rot, spec=spec)
+    g_use = spec.patch_size(s_req) if g is None else g
+    B = build_scanq_state(name, sweeps, t, p, g=g_use)
+    kw = dict(s_req=s_req, spec=spec, log=lambda s: None)
+    if assess_kw:
+        kw.update(assess_kw)
+    R = A.assess(B, **kw)
+    return R, B, (V, T, L, boxes, pts)
+
+
+def test_1_ground_floor():
+    """Ground-floor room with large window onto flat sidewalk (z=0) & street facade outside."""
+    sb = SceneBuilder()
+    H = 3.0
+    # Indoor room: x in [0, 8], y in [0, 6]
+    sb.add_box(0.0, 8.0, 0.0, 6.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 8.0, 0.0, 6.0, H, H + 0.15, GT_CEILING)
+    # North wall with wide window (sill 0.85 m, top 2.35 m)
+    sb.add_wall_x(5.8, 6.0, 0.0, 8.0, 0.0, H, [(1.2, 6.8, 0.85, 2.35)], GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 6.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(7.8, 8.0, 0.0, 6.0, 0.0, H, (), GT_WALL)
+    sb.add_desk(0.6, 2.2, 0.6, 1.4, h=0.75)
+    # FLAT GROUND OUTSIDE at z = 0 (sidewalk/courtyard) + opposite building facade at y = 11.5!
+    sb.add_box(-2.0, 10.0, 6.0, 12.0, -0.15, 0.0, GT_OUTSIDE)
+    sb.add_box(-2.0, 10.0, 11.5, 11.8, 0.0, 6.0, GT_OUTSIDE)
+
+    wp = [(1.5, 3.0, 1.0), (6.5, 3.0, 1.0), (6.5, 4.6, 1.0), (1.5, 4.6, 1.0), (1.5, 3.0)]
+    R, _, _ = _run_sim("t1_ground_floor", sb, wp)
+    s = R["summary"]
+    enter_acts = [a for a in R["actions"] if a["kind"] == "enter"]
+    # Ground outside should NOT be listed as 'enter' indoor room!
+    ok = (len(enter_acts) == 0) and (s["floor"]["cut_off_m2"] < 2.0) and (s["outside_m2"] > 10.0)
+    return ok, dict(
+        cut_off_m2=s["floor"]["cut_off_m2"],
+        no_floor_m2=s["floor"]["no_floor_m2"],
+        outside_m2=s["outside_m2"],
+        enter_actions=len(enter_acts),
+        met_pct=s["met_pct"],
+    )
+
+
+def test_2_low_ceiling():
+    """Low-ceiling basement (H = 2.08 m) with a desk and walls."""
+    sb = SceneBuilder()
+    H = 2.08
+    sb.add_box(0.0, 7.0, 0.0, 5.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 7.0, 0.0, 5.0, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(4.8, 5.0, 0.0, 7.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 7.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 5.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(6.8, 7.0, 0.0, 5.0, 0.0, H, (), GT_WALL)
+    sb.add_desk(0.5, 2.0, 0.5, 1.3, h=0.75)
+
+    wp = [(1.5, 2.5, 1.0), (5.5, 2.5, 1.0), (5.5, 3.5, 1.0), (1.5, 3.5, 1.0)]
+    R, _, _ = _run_sim("t2_low_ceiling", sb, wp, sensor_h=1.45)
+    s = R["summary"]
+    ceil_m2 = s["by_class"]["ceiling"]["m2"]
+    top_m2 = s["by_class"]["top"]["m2"]
+    things_fp = s["hidden"]["things_footprint_m2"]
+    # True ceiling ~30 m2, true desk top ~1.2 m2, true furniture footprint ~1.5 m2
+    ok = (ceil_m2 >= 20.0) and (top_m2 < 6.0) and (things_fp < 6.0)
+    return ok, dict(
+        ceiling_m2=ceil_m2,
+        top_m2=top_m2,
+        things_footprint_m2=things_fp,
+        wall_m2=s["by_class"]["wall"]["m2"],
+        met_pct=s["met_pct"],
+    )
+
+
+def test_3_high_hall():
+    """Tall lecture hall (10 m x 8 m x 5.2 m ceiling)."""
+    sb = SceneBuilder()
+    H = 5.2
+    sb.add_box(0.0, 10.0, 0.0, 8.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 10.0, 0.0, 8.0, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(7.8, 8.0, 0.0, 10.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 10.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(9.8, 10.0, 0.0, 8.0, 0.0, H, (), GT_WALL)
+
+    wp = [(2.0, 2.0, 1.0), (8.0, 2.0, 1.0), (8.0, 6.0, 1.0), (2.0, 6.0, 1.0), (2.0, 2.0)]
+    R, _, _ = _run_sim("t3_high_hall", sb, wp)
+    s = R["summary"]
+    ceil_m2 = s["by_class"]["ceiling"]["m2"]
+    # Ceiling is 5.2 m above floor (~75 m2); upper ceiling is 3.65 m above sensor (> 3.44 m -> beyond!)
+    ok = (ceil_m2 >= 50.0) and (s["deficit_by_kind"]["beyond"] > 10.0)
+    return ok, dict(
+        ceiling_m2=ceil_m2,
+        wall_m2=s["by_class"]["wall"]["m2"],
+        beyond_m2=s["deficit_by_kind"]["beyond"],
+        met_pct=s["met_pct"],
+    )
+
+
+def test_4_rotated_45():
+    """Room rotated 45 deg around Z (all walls diagonal to lattice axes) + desk against diagonal wall."""
+    sb = SceneBuilder()
+    H = 3.0
+    sb.add_box(0.0, 8.0, 0.0, 6.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 8.0, 0.0, 6.0, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(5.8, 6.0, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 6.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(7.8, 8.0, 0.0, 6.0, 0.0, H, (), GT_WALL)
+    # Cabinet against west wall (2.0 m wide x 1.1 m tall -> ~2.2 m2 occluded wall)
+    sb.add_box(0.22, 0.70, 2.0, 4.0, 0.0, 1.10, GT_FURNITURE)
+    mesh, V, T, L, boxes = sb.build()
+    # Rotate mesh + waypoints by 45 degrees about Z!
+    ang = math.radians(45.0)
+    Rz = np.array([[math.cos(ang), -math.sin(ang), 0],
+                   [math.sin(ang),  math.cos(ang), 0],
+                   [0, 0, 1]])
+    V_rot = V @ Rz.T
+    mesh.vertices = o3d.utility.Vector3dVector(V_rot)
+    mesh.compute_triangle_normals()
+    rc = o3d.t.geometry.RaycastingScene()
+    rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+
+    wp_local = [(2.0, 2.0, 1.0), (6.0, 2.0, 1.0), (6.0, 4.0, 1.0), (2.0, 4.0, 1.0), (2.0, 2.0, 0.0)]
+    wp = [(float(x * Rz[0, 0] + y * Rz[0, 1]), float(x * Rz[1, 0] + y * Rz[1, 1]), d) for x, y, d in wp_local]
+    t, p, R_rot = waypoints_to_traj(wp, speed=0.80, hz=10.0)
+    sweeps, pts, _ = simulate_walk(rc, t, p, R_rot)
+    B = build_scanq_state("t4_rotated_45", sweeps, t, p)
+    R = A.assess(B, s_req=0.05, log=lambda s: None)
+    s = R["summary"]
+    # Compare scanq wall_m2 against true interior wall area (~(7.6+5.6)*2*3 = 79.2 m2) and met_pct
+    ok = (s["met_pct"] >= 75.0) and (60.0 <= s["by_class"]["wall"]["m2"] <= 95.0) and (s["presumed"]["presumed_wall_m2"] >= 1.0)
+    return ok, dict(
+        met_pct=s["met_pct"],
+        wall_m2=s["by_class"]["wall"]["m2"],
+        presumed_wall_m2=s["presumed"]["presumed_wall_m2"],
+        actions=s["actions"],
+    )
+
+
+def test_5_level_robot():
+    """Fast level-mounted coarser robot LiDAR (8 rings, 3.5 m/s, 0 deg tilt): tests R='auto' self-calibration."""
+    sb = SceneBuilder()
+    H = 3.2
+    sb.add_box(0.0, 16.0, 0.0, 10.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 16.0, 0.0, 10.0, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(9.8, 10.0, 0.0, 16.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 16.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 10.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(15.8, 16.0, 0.0, 10.0, 0.0, H, (), GT_WALL)
+
+    wp = [(2.0, 1.4, 0.0), (14.0, 1.4, 0.0), (14.0, 5.0, 0.0), (2.0, 5.0, 0.0)]
+    mesh, V, T, L, boxes = sb.build()
+    rc = o3d.t.geometry.RaycastingScene()
+    rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    t, p, _ = waypoints_to_traj(wp, speed=3.5, hz=10.0, sensor_h=0.70, tilt_deg=0.0)
+    R_level = np.broadcast_to(np.eye(3), (len(p), 3, 3)).copy()
+    # Coarser 8-ring / sparser azimuth LiDAR (passed with default Raven spec so R="auto" must self-calibrate!)
+    import experiments.sim_scan as sim_mod
+    orig_dirs = sim_mod.raven_ray_dirs
+    sim_mod.raven_ray_dirs = lambda: orig_dirs().reshape(16, 300, 3)[::2, ::2, :].reshape(-1, 3)
+    try:
+        sweeps, pts, _ = simulate_walk(rc, t, p, R_level)
+    finally:
+        sim_mod.raven_ray_dirs = orig_dirs
+    B = build_scanq_state("t5_sparse_robot", sweeps, t, p)
+    R = A.assess(B, s_req=0.05, R="auto", log=lambda s: None)
+    s = R["summary"]
+    ok = (s["range_source"] == "auto-calibrated") and (s["range_m"] <= 2.0) and (len(s["warnings"]) >= 1)
+    return ok, dict(
+        range_used_m=s["range_m"],
+        range_source=s.get("range_source"),
+        warnings=s.get("warnings"),
+        met_pct=s["met_pct"],
+    )
+
+
+def test_6_split_level():
+    """Two rooms separated by a +1.10 m split-level ramp (6 steps; breaks global scalar floor_z!)."""
+    sb = SceneBuilder()
+    H = 3.0
+    dz = 1.10
+    # Lower room: x in [0, 6], y in [0, 5], floor z = 0.0
+    sb.add_box(0.0, 6.0, 0.0, 5.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 6.0, 0.0, 5.0, H, H + 0.15, GT_CEILING)
+    # Ramp: x in [6, 9], floor rises z=0.0 -> z=1.10
+    sb.add_prism_y([(6.0, -0.15), (9.0, -0.15), (9.0, dz), (6.0, 0.0)], 0.0, 5.0, GT_FLOOR)
+    sb.add_box(6.0, 9.0, 0.0, 5.0, H + dz, H + dz + 0.15, GT_CEILING)
+    # Upper room: x in [9, 15], y in [0, 5], floor z = 1.10
+    sb.add_box(9.0, 15.0, 0.0, 5.0, dz - 0.15, dz, GT_FLOOR)
+    sb.add_box(9.0, 15.0, 0.0, 5.0, H + dz, H + dz + 0.15, GT_CEILING)
+    # Outer walls
+    sb.add_wall_x(4.8, 5.0, 0.0, 15.0, 0.0, H + dz, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 15.0, 0.0, H + dz, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 5.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(14.8, 15.0, 0.0, 5.0, dz, H + dz, (), GT_WALL)
+
+    wp_3d = [(1.5, 2.5, 1.55), (5.5, 2.5, 1.55), (9.5, 2.5, 1.55 + dz),
+             (13.5, 2.5, 1.55 + dz), (13.5, 3.5, 1.55 + dz), (9.5, 3.5, 1.55 + dz), (5.5, 2.5, 1.55)]
+    mesh, V, T, L, boxes = sb.build()
+    rc = o3d.t.geometry.RaycastingScene()
+    rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    pts_tr, ts = [], []
+    tcur = 0.0
+    for i in range(len(wp_3d)):
+        p1 = np.array(wp_3d[i], float)
+        if i == 0:
+            pts_tr.append(p1); ts.append(tcur)
+        else:
+            p0 = pts_tr[-1]
+            steps = max(1, int(round(np.linalg.norm(p1 - p0) / 0.80 * 10.0)))
+            for s in range(1, steps + 1):
+                tcur += 0.1
+                pts_tr.append(p0 + (s / steps) * (p1 - p0))
+                ts.append(tcur)
+    p = np.array(pts_tr); t = np.array(ts)
+    _, _, R_rot = waypoints_to_traj([(x, y) for x, y, _ in wp_3d], speed=0.80, hz=10.0)
+    R_rot = np.resize(R_rot, (len(p), 3, 3))
+    sweeps, pts, _ = simulate_walk(rc, t, p, R_rot)
+    B = build_scanq_state("t6_split_level", sweeps, t, p)
+    R = A.assess(B, s_req=0.05, log=lambda s: None)
+    s = R["summary"]
+    # Both lower (~25 m2) and upper (~25 m2) rooms must be reachable (> 40 m2, traj_on_walk >= 0.85)
+    ok = (s["floor"]["reachable_m2"] >= 40.0) and (s["floor"]["traj_on_walk"] >= 0.85)
+    return ok, dict(
+        reachable_m2=s["floor"]["reachable_m2"],
+        traj_on_walk=s["floor"]["traj_on_walk"],
+        traj_on_stand=s["floor"]["traj_on_stand"],
+        local_floor=s["floor"].get("local_floor", False),
+        met_pct=s["met_pct"],
+    )
+
+
+def test_7_custom_s():
+    """Custom spacing s = 0.04 m (g = 0.16 m, NOT a multiple of res = 0.10 m): check HTML overlay alignment!"""
+    sb = SceneBuilder()
+    H = 3.0
+    sb.add_box(0.0, 12.0, 0.0, 6.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 12.0, 0.0, 6.0, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(5.8, 6.0, 0.0, 12.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 12.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 6.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(11.8, 12.0, 0.0, 6.0, 0.0, H, (), GT_WALL)
+
+    wp = [(2.0, 3.0, 1.0), (10.0, 3.0, 1.0), (2.0, 3.0)]
+    R, _, _ = _run_sim("t7_custom_s", sb, wp, s_req=0.04, g=0.16)
+    qa = report.analysis(R)
+    import base64, zlib
+    raw = zlib.decompress(base64.b64decode(qa["b64"]))
+    n = qa["w"] * qa["h"]
+    lay = np.frombuffer(raw, dtype="<u2", count=len(qa["rows"]) * n).reshape(len(qa["rows"]), qa["h"], qa["w"])
+    # Wall layer is row 0; convert painted pixels back to world x and compare with true wall x in [0, 12]!
+    wall_px = (lay[0] & 7) > 0
+    # Image rows are flipped y; columns are x: x = (col + gl[0] + 0.5) * res
+    _, cols = np.nonzero(wall_px)
+    F = R["F"]
+    wx = (cols + F["gl"][0] + 0.5) * F["res"]
+    x_min_painted, x_max_painted = float(wx.min()), float(wx.max())
+    # True walls sit at x = 0.2 and x = 11.8! If kk=round(0.16/0.10)=2 bug exists, x_max drifts to ~14.7 m!
+    drift = max(abs(x_min_painted - 0.1), abs(x_max_painted - 11.9))
+    ok = (drift < 0.45) and (abs(R["summary"]["s_req_m"] - 0.04) < 1e-6)
+    return ok, dict(
+        g=R["B"]["store"].g,
+        painted_x_range=[round(x_min_painted, 2), round(x_max_painted, 2)],
+        true_x_range=[0.1, 11.9],
+        overlay_drift_m=round(drift, 2),
+        met_pct=R["summary"]["met_pct"],
+    )
+
+
+def test_8_zero_deficit_and_cramped():
+    """Tiny thoroughly scanned room (very high coverage) + tight 0.65 m corridor (tests seed & eroded)."""
+    sb = SceneBuilder()
+    H = 2.6
+    # Small room 3.2 x 3.2 m + tight 0.65 m hallway connecting to a 2.5 x 2.5 m closet
+    sb.add_box(0.0, 8.0, 0.0, 3.4, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 8.0, 0.0, 3.4, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(3.2, 3.4, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 3.4, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(7.8, 8.0, 0.0, 3.4, 0.0, H, (), GT_WALL)
+    # Partition creating a tight 0.70 m doorway/corridor (y in [1.35, 2.05]) between x=3.4 and x=5.0
+    sb.add_box(3.4, 5.0, 0.2, 1.35, 0.0, H, GT_WALL)
+    sb.add_box(3.4, 5.0, 2.05, 3.2, 0.0, H, GT_WALL)
+
+    # Walk thoroughly through BOTH rooms and through the tight 0.70 m hallway
+    wp = [(1.2, 1.7, 2.0), (2.4, 1.7, 2.0), (2.4, 2.3, 1.0), (1.2, 1.1, 1.0), (2.4, 1.7),
+          (4.2, 1.7, 1.0), (6.4, 1.7, 2.0), (6.4, 2.3, 1.5), (6.4, 1.1, 1.5), (6.4, 1.7)]
+    R, _, _ = _run_sim("t8_cramped", sb, wp, speed=0.50)
+    s = R["summary"]
+    # Verify HTML generation succeeds cleanly even with 0 or very few actions!
+    tmp_html = ROOT / "out" / "t8_cramped_check.html"
+    report.to_html(R, tmp_html)
+    html_ok = tmp_html.exists() and tmp_html.stat().st_size > 10_000
+    tmp_html.unlink(missing_ok=True)
+    # Both rooms were walked: cut_off_m2 should be ~0, reachable should cover both rooms (> 10 m2)
+    ok = html_ok and (s["floor"]["cut_off_m2"] < 0.5) and (s["floor"]["reachable_m2"] >= 10.0) and (s["met_pct"] >= 85.0)
+    return ok, dict(
+        met_pct=s["met_pct"],
+        reachable_m2=s["floor"]["reachable_m2"],
+        cut_off_m2=s["floor"]["cut_off_m2"],
+        actions=s["actions"],
+        html_ok=html_ok,
+    )
+
+
+def test_9_very_high_hall():
+    """Very tall industrial/atrium hall (H = 7.2 m, above old hardcoded floor_z + 6.0 m crop!)."""
+    sb = SceneBuilder()
+    H = 7.2
+    sb.add_box(0.0, 10.0, 0.0, 8.0, -0.15, 0.0, GT_FLOOR)
+    sb.add_box(0.0, 10.0, 0.0, 8.0, H, H + 0.15, GT_CEILING)
+    sb.add_wall_x(7.8, 8.0, 0.0, 10.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_x(0.0, 0.2, 0.0, 10.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(0.0, 0.2, 0.0, 8.0, 0.0, H, (), GT_WALL)
+    sb.add_wall_y(9.8, 10.0, 0.0, 8.0, 0.0, H, (), GT_WALL)
+
+    wp = [(2.0, 2.0, 1.0), (8.0, 2.0, 1.0), (8.0, 6.0, 1.0), (2.0, 6.0, 1.0), (2.0, 2.0)]
+    R, _, _ = _run_sim("t9_tall_hall_7.2m", sb, wp)
+    s = R["summary"]
+    ceil_m2 = s["by_class"]["ceiling"]["m2"]
+    ok = (ceil_m2 >= 45.0) and (s["by_class"]["wall"]["m2"] >= 200.0)
+    return ok, dict(
+        ceiling_m2=ceil_m2,
+        wall_m2=s["by_class"]["wall"]["m2"],
+        beyond_m2=s["deficit_by_kind"]["beyond"],
+        met_pct=s["met_pct"],
+    )
+
+
+def main():
+    tests = [
+        ("1. ground_floor_window", test_1_ground_floor),
+        ("2. low_ceiling_2.08m", test_2_low_ceiling),
+        ("3. high_hall_5.20m", test_3_high_hall),
+        ("4. rotated_45_deg", test_4_rotated_45),
+        ("5. level_robot_0deg", test_5_level_robot),
+        ("6. split_level_1.1m", test_6_split_level),
+        ("7. custom_s_0.04m", test_7_custom_s),
+        ("8. cramped_high_cov", test_8_zero_deficit_and_cramped),
+        ("9. tall_hall_7.20m", test_9_very_high_hall),
+    ]
+    results = {}
+    n_pass = 0
+    t0 = time.time()
+    for name, fn in tests:
+        ta = time.time()
+        try:
+            ok, info = fn()
+            status = "PASS" if ok else "FAIL"
+            if ok:
+                n_pass += 1
+        except Exception as e:
+            ok, status, info = False, "ERROR", {"error": repr(e)}
+        dt = round(time.time() - ta, 1)
+        results[name] = dict(status=status, time_s=dt, **info)
+        print(f"  [{status:5s}] {name:24s} ({dt:4.1f}s) -> {info}", flush=True)
+    out = HERE / "edge_case_results.json"
+    json.dump(dict(passed=n_pass, total=len(tests), elapsed_s=round(time.time() - t0, 1), tests=results),
+              open(out, "w"), indent=1)
+    print(f"\nSummary: {n_pass}/{len(tests)} passed ({time.time() - t0:.1f} s). Wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

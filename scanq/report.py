@@ -129,15 +129,29 @@ def analysis(A):
     din = A["indom"] & ~A["outside"]
     sh = F["reach"].shape
     g = A["B"]["store"].g
-    kk = int(round(g / F["res"]))
-    base = Q["ijk"][:, :2].astype(np.int64) * kk - F["gl"]
+    res = F["res"]
+    gl = F["gl"]
 
-    def paint(lay, lat, val, op):
-        for a in range(kk):
-            for b in range(kk):
-                ii, jj = lat[:, 0] + a, lat[:, 1] + b
-                ok = (ii >= 0) & (ii < sh[0]) & (jj >= 0) & (jj < sh[1])
-                op(lay, ii[ok], jj[ok], val[ok] if np.ndim(val) else val)
+    def bounds(xy_lo, xy_hi):
+        """Exact grid pixel bounds [p0, p1) from world coordinates (works for ANY custom patch size g)."""
+        p0 = np.floor(xy_lo / res).astype(np.int64) - gl
+        p1 = np.ceil(xy_hi / res).astype(np.int64) - gl
+        p1 = np.maximum(p1, p0 + 1)
+        return p0, p1
+
+    def paint(lay, xy_lo, xy_hi, val, op):
+        if not len(xy_lo):
+            return
+        p0, p1 = bounds(xy_lo, xy_hi)
+        mw = int((p1[:, 0] - p0[:, 0]).max())
+        mh = int((p1[:, 1] - p0[:, 1]).max())
+        is_arr = np.ndim(val) > 0
+        for a in range(mw):
+            for b in range(mh):
+                ii, jj = p0[:, 0] + a, p0[:, 1] + b
+                ok = (ii < p1[:, 0]) & (jj < p1[:, 1]) & (ii >= 0) & (ii < sh[0]) & (jj >= 0) & (jj < sh[1])
+                if ok.any():
+                    op(lay, ii[ok], jj[ok], val[ok] if is_arr else val)
 
     def vmax(lay, i, j, v):
         np.maximum.at(lay, (i, j), v)
@@ -145,13 +159,15 @@ def analysis(A):
     def vor(lay, i, j, v):
         lay[i, j] |= v
 
+    patch_lo = Q["ijk"][:, :2].astype(np.float64) * g
+    patch_hi = patch_lo + g
     packed = np.zeros((len(ROWS),) + sh, np.uint16)
     rows = []
     for r, (key, name, group, k) in enumerate(ROWS):
         ix = np.flatnonzero(out if k is None else din & (cls == k))
         for t in range(len(TOLS)):
             lay = np.zeros(sh, np.uint8)
-            paint(lay, base[ix], codes[t, ix], vmax)
+            paint(lay, patch_lo[ix], patch_hi[ix], codes[t, ix], vmax)
             packed[r] |= lay.astype(np.uint16) << (3 * t)
         a = area[ix]
         rows.append(dict(key=key, name=name, group=group, m2=round(float(a.sum()), 1),
@@ -167,11 +183,15 @@ def analysis(A):
     if P is not None and len(P):
         for code, key in ((2, "behind"), (3, "unseen"), (0, "open")):
             q = P[P[:, 3] == code]
-            paint(ov, np.floor(q[:, :2] / g).astype(np.int64) * kk - F["gl"], np.uint8(OV_BITS[key]), vor)
+            q0 = np.floor(q[:, :2] / g) * g
+            paint(ov, q0, q0 + g, np.uint8(OV_BITS[key]), vor)
         hid["open"] = round(float((P[:, 3] == 0).sum()) * g * g, 1)
     buf = np.ascontiguousarray(packed.transpose(0, 2, 1)[:, ::-1, :]).astype("<u2").tobytes() + _orient(ov).tobytes()
+    tool_tol = int(np.argmin(np.abs(np.array(TOLS) - s.get("fill_ok", 1.0))))
+    n_side = max(1, int(round(g / max(s["s_req_m"], 1e-6))))
     return dict(w=int(sh[0]), h=int(sh[1]), b64=base64.b64encode(zlib.compress(buf, 9)).decode(),
-                rows=rows, lab=[f"{100 * l:g} cm" for l in levels] + ["worse"], ks=ks, tool_tol=1,
+                rows=rows, lab=[f"{100 * l:g} cm" for l in levels] + ["worse"], ks=ks, tool_tol=tool_tol,
+                g_cm=round(100 * g, 1), n_side=n_side,
                 lcol=["rgb(%d,%d,%d)" % c for c in LEVEL_RGB], lrgb=[list(c) for c in LEVEL_RGB], hid=hid)
 
 
@@ -198,14 +218,15 @@ def to_html(A, path, title=None):
         return np.column_stack([(q[:, 0] * g - x0) / F["res"] * scale,
                                 H - ((q[:, 1] + 1) * g - y0) / F["res"] * scale]).round().astype(int).ravel().tolist()
     items = [dict(id=a["id"], kind=a["kind"], x=px(a["xy"])[0], y=px(a["xy"])[1],
-                  tx=px(a["target"])[0], ty=px(a["target"])[1], gain=a["gain_m2"], walk=a["walk_m"],
-                  z=a["target_z"], floor=s["floor_z"], w=w(a["xy"]), tw=w(a["target"]),
+                  tx=px(a["target"])[0], ty=px(a["target"])[1], gain=a["gain_m2"], gain_pct=a.get("gain_pct", 0.0),
+                  roi=a.get("roi"), prio=a.get("priority", "high"), clr=a.get("clearance_m"),
+                  walk=a["walk_m"], z=a["target_z"], floor=s["floor_z"], w=w(a["xy"]), tw=w(a["target"]),
                   area=a["area_m2"], new=a["new_m2"], closer=a["closer_m2"], same=a["same_m2"],
                   types=sorted([[TYPE_TEXT[k], v] for k, v in a["types"].items() if v >= 0.05], key=lambda t: -t[1]),
                   pts=cells(a)) for a in A["actions"]]
     for i, o in enumerate(F["openings"], 1):
-        items.append(dict(id=f"O{i}", kind="explore", x=px(o["xy"])[0], y=px(o["xy"])[1], tx=None, ty=None,
-                          gain=None, walk=o["walk_m"], opening=o["width_m"], beyond=o["beyond_m2"],
+        items.append(dict(id=f"O{i}", kind="explore", prio="high", x=px(o["xy"])[0], y=px(o["xy"])[1], tx=None, ty=None,
+                          gain=None, gain_pct=0.0, roi=None, walk=o["walk_m"], opening=o["width_m"], beyond=o["beyond_m2"],
                           w=w(o["xy"]), tw=None))
     # fr: page unit -> scan coordinates, for places the operator adds on the map
     data = dict(items=items, W=W, H=H, s=s, text=dict(KIND_TEXT, added="Added by you: the list missed this"),
@@ -249,8 +270,16 @@ header .ttl{flex:1 1 320px}h1{font-size:17px;margin:0 0 2px}.sub{color:var(--mut
 .tile b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.tile span{font-size:12px;color:var(--mute)}
 .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:4px 16px 2px;background:var(--line)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;padding:2px 16px 8px;font-size:12px;color:var(--mute)}
-.legend i,.lgd i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-h2{font-size:14px;margin:16px 16px 6px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.legend i,.lgd i,.mapleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.mapleg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 16px 4px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--mute)}
+.mapleg b{width:100%;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-bottom:2px}
+.mapleg .dot{border-radius:50%}.mapleg .ln{height:3px;width:14px;vertical-align:3px;border-radius:2px}
+.ctrlrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 16px 0}
+.recs{margin:8px 16px 4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+.recs summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.recs ul{margin:6px 0 2px;padding-left:18px;color:var(--mute)}.recs li{margin:4px 0}
+.act.minor{opacity:.78;border-style:dashed}
+h2{font-size:14px;margin:14px 16px 6px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .list{padding:0 16px 16px;display:grid;gap:8px}
 .act{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
 .act:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
@@ -320,9 +349,12 @@ details{margin:10px 16px 20px;font-size:13px;color:var(--mute)}summary{cursor:po
 <div id="pP">
 <div class="tiles" id="tiles"></div>
 <div class="bar" id="bar"></div><div class="legend" id="legend"></div>
+<div class="mapleg" id="mapleg"></div>
+<details class="recs" id="recs"></details>
 <div class="tools"><button id="add">+ Add a place the list missed</button><button id="save">Save labels</button></div>
 <div class="note" id="saved"></div>
-<h2>What is left to do</h2><div class="list" id="list"></div>
+<div class="ctrlrow"><span class="seg" id="sortbar"><button data-sort="roi" class="on">Best ROI</button><button data-sort="gain">Largest m²</button></span><button id="tminor" class="linkbtn" style="font-size:13px"></button></div>
+<h2 id="listhd">Priority places to go</h2><div class="list" id="list"></div>
 <div class="foot" id="foot"></div>
 </div>
 <div id="pQ" style="display:none"></div>
@@ -332,8 +364,11 @@ const D=__DATA__, s=D.s, QA=D.qa, NS='http://www.w3.org/2000/svg';
 const $=id=>document.getElementById(id), svg=$('svg'), wrap=$('map'), marks=$('marks'), hl=$('hl'), list=$('list');
 const fmt=v=>v>=100?Math.round(v).toLocaleString('en'):v.toFixed(1);
 for(const i of ['img0','imgb','imgq']){const e=$(i);e.setAttribute('width',D.W);e.setAttribute('height',D.H);e.setAttribute('preserveAspectRatio','none');e.style.imageRendering='pixelated';}
-$('sub').textContent=`Required point spacing ${s.s_req_m*100} cm · scan from within ${s.range_m} m`+(s.outside_m2>0?` · ${Math.round(s.outside_m2)} m² outside the windows not counted`:'')+
- (s.things_counted?' · furniture counted':` · ${Math.round(s.things_m2)} m² of furniture and clutter not counted`);
+const ms=(s.sensor&&s.sensor.min_space)||{r_min_m:s.r_min_m||0.5,min_one_wall_width_m:0.75,min_both_walls_width_m:1.0};
+const tolLbl=QA.tool_tol===0?'0 gaps allowed':`${QA.tool_tol} empty cell${QA.tool_tol>1?'s':''} allowed`;
+$('sub').textContent=`Required spacing ${+(s.s_req_m*100).toFixed(1)} cm (${tolLbl}) · range ${ms.r_min_m}–${s.range_m} m · min space ${ms.min_one_wall_width_m}–${ms.min_both_walls_width_m} m`+
+ (s.outside_m2>0?` · ${Math.round(s.outside_m2)} m² outside windows excluded`:'')+
+ (s.things_counted?' · furniture counted':` · ${Math.round(s.things_m2)} m² furniture/clutter excluded`);
 
 // ---------- map: pan and zoom like a web map ----------
 let vb={x:0,y:0,w:D.W,h:D.H}, anim=0, last=null;
@@ -397,15 +432,25 @@ if(window.ResizeObserver) new ResizeObserver(reflow).observe(wrap); else window.
 
 // ---------- tab 1: where to go ----------
 const k=s.deficit_by_kind;
-$('tiles').innerHTML=
- `<div class="tile"><b>${s.met_pct}%</b><span>of ${fmt(s.surface_m2)} m² scanned ${s.things_counted?'surface':'building surface'} meets it</span></div>`+
- `<div class="tile"><b>${fmt(s.actions_gain_m2)} m²</b><span>expected from the list</span></div>`+
- `<div class="tile"><b id="ntogo"></b><span>places to go</span></div>`;
 const parts=[['met',s.met_m2,'#2e9e5b','meets requirement'],['closer',k.closer,D.col.closer,'stand closer'],['enter',k.enter,D.col.enter,'enter a space'],
  ['explore',k.explore,D.col.explore,'not seen yet'],['blocked',k.blocked,D.col.blocked,'view blocked'],['beyond',k.beyond,D.col.beyond,'out of reach'],
- ['limit',k.limit,'#b9a26a','seen from within '+(s.range_m/2)+' m, still gappy']];
+ ['limit',k.limit,'#b9a26a','seen from within '+(s.range_m/2).toFixed(1)+' m, still gappy']];
 $('bar').innerHTML=parts.map(p=>`<div style="flex:${p[1]};background:${p[2]}"></div>`).join('');
 $('legend').innerHTML=parts.map(p=>`<span><i style="background:${p[2]}"></i>${p[3]} ${fmt(p[1])} m²</span>`).join('');
+$('mapleg').innerHTML=`<b>Map legend</b>`+
+ `<span><i style="background:#a8ccec"></i>Walkable floor</span>`+
+ `<span><i style="background:#ffd6be"></i>Unvisited floor</span>`+
+ `<span><i style="background:#d6e8ec"></i>Window / no floor</span>`+
+ `<span><i style="background:#deceb2"></i>Furniture / obstacles</span>`+
+ `<span><i style="background:#323237"></i>Walls / blocked</span>`+
+ `<span><i style="background:#e2e2e8"></i>Unobserved</span>`+
+ `<span><i class="ln" style="background:#1b7a3a"></i>Your walk</span>`+
+ `<span><i class="dot" style="background:${D.col.closer}"></i>Stand here</span>`+
+ `<span><i class="dot" style="background:${D.col.enter}"></i>Enter space</span>`+
+ `<span><i class="dot" style="background:${D.col.explore}"></i>Go &amp; look</span>`;
+const recs=s.recommendations||[];
+if(recs.length) $('recs').innerHTML=`<summary>General scanning recommendations (${recs.length})</summary><ul>`+recs.map(r=>`<li>${r}</li>`).join('')+`</ul>`;
+else $('recs').style.display='none';
 // Labels: what the operator says about each place. 'missed' confirms it; the others take it off the list.
 // Kept in the browser, written to labels_<scan>.json with "Save labels". Positions are in scan coordinates,
 // so a label still finds its place when the scan is assessed again and the numbering changes.
@@ -416,39 +461,67 @@ for(const id of Object.keys(st.labels)){const a=D.items.concat(st.added).find(i=
  if(!a||Math.hypot(a.w[0]-l.xy[0],a.w[1]-l.xy[1])>0.5) delete st.labels[id];}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const all=()=>D.items.concat(st.added), lab=a=>(st.labels[a.id]||{l:[]}).l, off=a=>lab(a).some(k=>k!=='missed');
+const isMinor=a=>a.prio==='minor';
+let showMinor=false, sortMode='roi';
 function tog(a,k){const e=st.labels[a.id]||(st.labels[a.id]={xy:a.w,l:[]}), i=e.l.indexOf(k); i<0?e.l.push(k):e.l.splice(i,1);
  if(!e.l.length) delete st.labels[a.id]; keep(); draw();}
 let sel=null;
+function visibleItems(){
+ const base=all().filter(a=>showMinor||!isMinor(a)||a.id===sel);
+ const kindOrd={closer:0,enter:1,explore:2,added:3};
+ return base.slice().sort((a,b)=>{
+  const pm=(isMinor(a)?1:0)-(isMinor(b)?1:0); if(pm) return pm;
+  const ko=(kindOrd[a.kind]??9)-(kindOrd[b.kind]??9); if(ko) return ko;
+  if(sortMode==='roi'){const ra=a.roi??-1, rb=b.roi??-1; if(ra!==rb) return rb-ra;}
+  return (b.gain??-1)-(a.gain??-1);
+ });
+}
 function draw(){
  marks.innerHTML=''; hl.innerHTML=''; list.innerHTML='';
- $('ntogo').textContent=all().filter(a=>!off(a)).length;
+ const vis=visibleItems(), actVis=vis.filter(a=>!off(a));
+ const nMinor=all().filter(a=>isMinor(a)).length;
+ const nPrioOpen=all().filter(a=>!isMinor(a)&&!off(a)).length;
+ const visGain=actVis.reduce((u,a)=>u+(a.gain||0),0);
+ const visPct=s.surface_m2>0?100*visGain/s.surface_m2:0;
+ const projPct=Math.min(100,s.met_pct+visPct);
+ $('tiles').innerHTML=
+  `<div class="tile"><b>${s.met_pct.toFixed(1)}%</b><span>of ${fmt(s.surface_m2)} m² ${s.things_counted?'surface':'building surface'} meets it</span></div>`+
+  `<div class="tile"><b>+${visPct.toFixed(1)}%</b><span>→ ${projPct.toFixed(1)}% (+${fmt(visGain)} m² expected)</span></div>`+
+  `<div class="tile"><b id="ntogo">${actVis.length}</b><span>${showMinor?'total places':`priority (${nMinor} minor hidden)`}</span></div>`;
+ $('tminor').style.display=nMinor?'':'none';
+ $('tminor').textContent=showMinor?`Hide minor touch-ups (${nMinor})`:`Show minor touch-ups (${nMinor})`;
+ $('listhd').textContent=showMinor?`All places to go (${nPrioOpen} priority, ${nMinor} minor)`:`Priority places to go (${nPrioOpen})`;
+ for(const b of $('sortbar').children) b.className=b.dataset.sort===sortMode?'on':'';
  const cs=all().find(i=>i.id===sel);
  if(cs&&cs.pts){let d=''; const q=D.cpx; for(let i=0;i<cs.pts.length;i+=2) d+=`M${cs.pts[i]} ${cs.pts[i+1]}h${q}v${q}h${-q}z`;
   hl.innerHTML=`<circle cx="${cs.x}" cy="${cs.y}" r="${D.rpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="2" stroke-dasharray="7 6" vector-effect="non-scaling-stroke" opacity=".85"/>`+
    `<path d="${d}" fill="#ffe600" stroke="#5b4300" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;}
- for(const a of all()) if(a.tx!=null&&sel!==a.id){const l=document.createElementNS(NS,'line');
-  for(const [n,v] of [['x1',a.x],['y1',a.y],['x2',a.tx],['y2',a.ty],['stroke',D.col[a.kind]],['stroke-width',2.5],['stroke-dasharray','6 5'],['vector-effect','non-scaling-stroke'],['opacity',off(a)?.3:.9]]) l.setAttribute(n,v);
+ for(const a of vis) if(a.tx!=null&&sel!==a.id){const l=document.createElementNS(NS,'line');
+  for(const [n,v] of [['x1',a.x],['y1',a.y],['x2',a.tx],['y2',a.ty],['stroke',D.col[a.kind]],['stroke-width',isMinor(a)?1.5:2.5],['stroke-dasharray','6 5'],['vector-effect','non-scaling-stroke'],['opacity',off(a)?.25:isMinor(a)?.5:.9]]) l.setAttribute(n,v);
   l.style.pointerEvents='none'; marks.appendChild(l);}
- const order=all().slice().sort((a,b)=>(a.id===sel)-(b.id===sel));
+ const order=vis.slice().sort((a,b)=>(a.id===sel)-(b.id===sel));
  for(const a of order){
-  const c=D.col[a.kind], g=document.createElementNS(NS,'g'), r=sel===a.id?17:13; g.dataset.x=a.x; g.dataset.y=a.y; g.style.cursor='pointer';
-  g.innerHTML=`<circle r="${r}" fill="${c}" stroke="#fff" stroke-width="2.5" opacity="${off(a)?.4:1}"/>`+
-   `<text y="4.5" text-anchor="middle" font-size="${String(a.id).length>2?10:12}" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">${a.id}</text>`;
-  const t=document.createElementNS(NS,'title'); t.textContent=`${a.id}: ${a.opening?'Opening not walked into':D.text[a.kind]}${a.gain!=null?', +'+fmt(a.gain)+' m² expected':''}`; g.appendChild(t);
+  const c=D.col[a.kind], g=document.createElementNS(NS,'g'), r=sel===a.id?17:(isMinor(a)?10:13); g.dataset.x=a.x; g.dataset.y=a.y; g.style.cursor='pointer';
+  g.innerHTML=`<circle r="${r}" fill="${c}" stroke="#fff" stroke-width="${isMinor(a)?1.8:2.5}" opacity="${off(a)?.35:isMinor(a)?.75:1}"/>`+
+   `<text y="4" text-anchor="middle" font-size="${isMinor(a)?9:(String(a.id).length>2?10:12)}" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">${a.id}</text>`;
+  const t=document.createElementNS(NS,'title'); t.textContent=`${a.id}: ${a.opening?'Opening not walked into':D.text[a.kind]}${a.gain!=null?', +'+fmt(a.gain)+' m² (+'+a.gain_pct.toFixed(2)+'%)':''}`; g.appendChild(t);
   g.addEventListener('click',e=>{e.stopPropagation(); pick(a.id,true);}); marks.appendChild(g);}
- for(const a of all()){
-  const c=D.col[a.kind], L=lab(a), el=document.createElement('div'); el.className='act'+(sel===a.id?' sel':'')+(off(a)?' done':''); el.id='a'+a.id;
+ for(const a of vis){
+  const c=D.col[a.kind], L=lab(a), el=document.createElement('div'); el.className='act'+(sel===a.id?' sel':'')+(off(a)?' done':'')+(isMinor(a)?' minor':''); el.id='a'+a.id;
   let what=D.text[a.kind], more=[];
   if(a.opening){what='Opening not walked into'; more.push(`${a.opening} m wide, ${fmt(a.beyond)} m² unseen behind`);}
+  if(isMinor(a)) more.push('minor touch-up');
   if(a.types&&a.types.length) more.push('mostly '+a.types.slice(0,2).map(t=>t[0]).join(' and '));
   if(a.z){const lo=a.z[0]-a.floor, hi=a.z[1]-a.floor; more.push(`${Math.max(0,lo).toFixed(1)}–${hi.toFixed(1)} m above floor`);}
-  if(a.walk!=null) more.push(`${a.walk} m from your path`);
+  if(a.walk!=null) more.push(`${a.walk} m walk`);
+  if(a.clr!=null) more.push(`${a.clr.toFixed(2)} m clearance`);
+  if(a.roi!=null) more.push(`ROI ${a.roi.toFixed(2)}`);
   el.innerHTML=`<div class="num" style="background:${c}">${a.id}</div><div><span class="what">${what}</span><small>${more.join(' · ')}</small>`+
    (L.length?`<small class="tag">${L.map(k=>LABN[k]).join(' · ')}</small>`:'')+`</div>`+
-   `<div class="gain">${a.gain!=null?'+'+fmt(a.gain)+' m²<small>expected</small>':''}</div>`;
+   `<div class="gain">${a.gain!=null?'+'+fmt(a.gain)+' m²<small>+'+a.gain_pct.toFixed(2)+'%</small>':''}</div>`;
   el.onclick=()=>pick(a.id,false);
   if(sel===a.id&&a.area!=null){const d=document.createElement('div'); d.className='why';
-   d.innerHTML=`<b>${fmt(a.area)} m²</b> in view from here fails the requirement (yellow on the map):`+
+   d.innerHTML=`<b>${fmt(a.area)} m²</b> in view from here fails the requirement (yellow on the map; adds <b>+${a.gain_pct.toFixed(2)}%</b> overall):`+
     `<br>${fmt(a.new)} m² was never seen from within ${s.range_m} m`+
     (a.closer>0?`; ${fmt(a.closer)} m² was, but from further away than from here`:'')+
     (a.same>0?`; ${fmt(a.same)} m² was already seen from as close, so a second pass counts for about a third`:'')+`.`+
@@ -461,6 +534,8 @@ function draw(){
    el.appendChild(row);}
   list.appendChild(el);}
  onView(cur().k);}
+$('tminor').onclick=()=>{showMinor=!showMinor; draw();};
+$('sortbar').onclick=e=>{const b=e.target.closest('[data-sort]'); if(b){sortMode=b.dataset.sort; draw();}};
 function pick(id,fromMap){sel=sel===id?null:id; draw(); if(sel==null) return;
  const a=all().find(i=>i.id===id);
  if(fromMap) $('a'+id).scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -483,22 +558,25 @@ $('save').onclick=()=>{
  l.href=u; l.download='labels_'+s.scan+'.json'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000);
  const n=out.places.filter(p=>p.labels.length).length;
  $('saved').textContent=`Saved labels_${s.scan}.json: ${n} of ${out.places.length} places labelled, ${out.added.length} added. Put the file in the scan's result folder.`;};
-$('foot').textContent=`A 20 cm patch of surface meets the requirement when at most one of its sixteen ${s.s_req_m*100} cm cells has no point. `+
- `A place is credited with the failing patches it views from within ${s.range_m} m, under ${s.max_incidence_deg}°, with a free line of sight. `+
- `Expected gain: on this sensor about ${Math.round(10*s.p_fix.flat)} in 10 flat patches were fixed once seen that way for the first time or from clearly closer than before; a second pass from the same distance fixed about a third. `+
- (s.things_counted?'':`Building only: walls, floor, ceiling and the edges between them; furniture and clutter (sand-coloured) are left out. The tab "Surface quality" shows them with their numbers. `)+
- (s.closer_not_listed_m2>0?`${fmt(s.closer_not_listed_m2)} m² more could be fixed from the walked floor, in bits too small to list. `:'')+
- `Blue floor: reachable from your path. Orange floor: seen, never entered. Pale blue-green: seen through a window, no floor there. Grey: not observed. Green line: your walk. `+
- `Tap a place, then tap what applies to it; anything except "Missed" takes it off the list. Sensor ${s.sensor_height_m} m above the floor; ${s.floor.reachable_m2} m² reachable, ${s.floor.cut_off_m2} m² seen but cut off.`;
+const nCells=(QA.n_side||4)*(QA.n_side||4), gCm=QA.g_cm||+(400*s.s_req_m).toFixed(1), sCm=+(100*s.s_req_m).toFixed(1);
+$('foot').textContent=`A ${gCm} cm patch meets ${sCm} cm when `+
+ (QA.tool_tol===0?`every one of its ${nCells} ${sCm} cm cells holds a point (0 gaps allowed). `:
+  `at most ${QA.tool_tol} of its ${nCells} ${sCm} cm cells has no point. `)+
+ `A place is credited with the failing patches it views from ${ms.r_min_m}–${s.range_m} m (${s.range_source||'spec'}), under ${s.max_incidence_deg}°, with a free line of sight and a collision-free C-space path. `+
+ `Expected gain: about ${Math.round(10*s.p_fix.flat)} in 10 flat patches were fixed once seen within range for the first time or closer than before; a second pass from the same distance fixed about a third. `+
+ (s.things_counted?'':`Building only: walls, floor, ceiling and edges; furniture and clutter (sand-coloured) are excluded. `)+
+ (s.closer_not_listed_m2>0?`${fmt(s.closer_not_listed_m2)} m² more lies in scattered bits too small to list. `:'')+
+ `Tap a place to inspect its target patches or dismiss it with a label. Sensor ${s.sensor_height_m} m above floor; ${s.floor.reachable_m2} m² reachable (${s.floor.standable_m2||s.floor.reachable_m2} m² C-space), ${s.floor.cut_off_m2} m² cut off.`+
+ ((s.warnings&&s.warnings.length)?` Note: ${s.warnings.join(' ')}`:'');
 
 // ---------- tab 2: surface quality ----------
 const DEF={tol:QA.tool_tol,count:{},show:{},ov:{things:true,under:false,behind:false,unseen:false,open:false},walk:true};
 for(const r of QA.rows){DEF.count[r.key]=r.group==='building'||(r.group==='things'&&!!s.things_counted); DEF.show[r.key]=['wall','floor','other_flat','edge'].includes(r.key);}
-const VK='view-'+s.scan; let V=JSON.parse(JSON.stringify(DEF)), tab=0;
+const VK='view-v2-'+s.scan; let V=JSON.parse(JSON.stringify(DEF)), tab=0;
 try{const o=JSON.parse(localStorage.getItem(VK)||'null'); if(o&&o.count&&o.show&&o.ov){V=Object.assign(V,o); if(o.tab) tab=o.tab;}}catch(e){}
 const keepV=()=>{try{localStorage.setItem(VK,JSON.stringify(Object.assign({},V,{tab})))}catch(e){}};
-const HID=[['things','rgb(222,206,178)','Furniture and clutter: floor it stands on'],['under','rgb(176,136,80)','… and no floor was seen under it'],
- ['behind','rgb(192,38,211)','Wall behind furniture, no points (taken to continue)'],['unseen','rgb(37,99,235)','Wall not seen, nothing in front'],
+const HID=[['things','rgb(222,206,178)','Obstacles (furniture, plants, clutter): floor footprint'],['under','rgb(176,136,80)','Presumed floor under obstacles (no floor seen)'],
+ ['behind','rgb(192,38,211)','Presumed wall behind obstacles (no points; may be wall, window or recess)'],['unseen','rgb(37,99,235)','Wall not seen (no obstacle in front)'],
  ['open','rgb(13,148,136)','Openings in walls: doors, windows, glass']];
 const GRP={building:'Building',things:'Furniture and clutter',outside:'Outside'};
 function buildQ(){
@@ -526,15 +604,15 @@ function buildQ(){
  `${fmt(s.deficit_m2)} m² fails: ${fmt(s.deficit_never_seen_close_m2)} m² was never seen from within ${s.range_m} m, ${fmt(s.deficit_seen_close_m2)} m² was and fails all the same.<br>`+
  `Stand closer ${fmt(kd.closer)} · enter a space ${fmt(kd.enter)} · not seen yet ${fmt(kd.explore)} · view blocked ${fmt(kd.blocked)} · out of reach from the floor ${fmt(kd.beyond)} · seen from within ${s.range_m/2} m and still gappy ${fmt(kd.limit)} m². `+
  `The places on "Where to go" deal with the first three.</div></div>`+
- `<div class="box"><h3>Not in the numbers: estimated</h3>${hid}`+
- `<div class="mut" style="margin-top:6px">Wall cells without points between the floor and the top of the wall seen above them. "Behind furniture": something stands within 1 m in front. Openings: a ray passed through.</div></div>`+
- `<div class="note" id="qnote">The switches change this tab only. The places on "Where to go" use the tool's setting: building only, one empty cell allowed.</div>`+
+ `<div class="box"><h3>Not in the numbers: presumed &amp; unseen</h3>${hid}`+
+ `<div class="mut" style="margin-top:6px">Wall cells without points between the floor and the top of the wall seen above them. "Presumed wall": an obstacle stands within 1 m in front (could also hide a window or recess). Openings: a ray passed through.</div></div>`+
+ `<div class="note" id="qnote">The switches change this tab only. The places on "Where to go" use the tool's setting: ${s.things_counted?'everything inside':'building only'}, ${tolLbl}.</div>`+
  `<details><summary>How surfaces are sorted</summary>`+
- `<p>Every 20 cm patch gets a plane from its points and its neighbours, its height above the floor and its neighbours' classes.</p>`+
- `<p><b>Walls</b>: flat and vertical (a cupboard front counts as wall). <b>Floor</b>: flat, horizontal, within 0.3 m of the floor. <b>Ceiling</b>: flat, horizontal, 2.2 m or more above the floor. <b>Tilted</b>: flat, neither. <b>Edges and corners</b>: not flat, next to two building surfaces (wall and floor, wall and ceiling, two walls).</p>`+
- `<p><b>Table tops and shelves</b>: flat, horizontal, 0.3–2.2 m above the floor (a window sill or a step lands here too). <b>Clutter</b>: not flat and not an edge: chairs, plants, cables, lamps.</p>`+
- `<p><b>Outside</b>: failing surface that can only be viewed from where no floor was seen, i.e. through a window. Outside surface that happens to pass is not recognised and stays in its class.</p>`+
- `<p>A patch meets ${s.s_req_m*100} cm when at most the chosen number of its sixteen ${s.s_req_m*100} cm cells has no point. The same rule decides the finer and coarser levels in the legend.</p></details>`;
+ `<p>Every ${gCm} cm patch gets a plane from its points and its neighbours, its signed normal, its height above the local floor, and its neighbours' classes.</p>`+
+ `<p><b>Walls</b>: flat and vertical (a cupboard front counts as wall). <b>Floor</b>: flat, upward-facing, within 0.3 m of local floor. <b>Ceiling</b>: flat, downward-facing, above sensor height (works for low and tall ceilings). <b>Tilted</b>: flat, neither. <b>Edges and corners</b>: not flat, next to two building surfaces.</p>`+
+ `<p><b>Table tops and shelves</b>: flat horizontal surfaces at mid-height. <b>Clutter</b>: not flat and not an edge (chairs, plants, cables, lamps).</p>`+
+ `<p><b>Outside</b>: failing surface only viewable from outdoor/window space (no floor or no overhead ceiling on indoor scans).</p>`+
+ `<p>A patch meets ${sCm} cm when at most the chosen fraction of its ${nCells} ${sCm} cm cells has no point. The same rule decides the finer and coarser levels in the legend.</p></details>`;
  $('pQ').addEventListener('change',e=>{const t=e.target, d=t.dataset;
   if(d.c) V.count[d.c]=t.checked; else if(d.s) V.show[d.s]=t.checked; else if(d.o) V.ov[d.o]=t.checked; else if(d.w) V.walk=t.checked;
   keepV(); renderQ();});
@@ -550,13 +628,13 @@ function statsQ(){
  $('qpct').textContent=A>0?(100*M/A).toFixed(1)+' %':'–';
  $('qof').textContent=`of ${fmt(A)} m² counted surface meets ${s.s_req_m*100} cm`;
  const same=V.tol===DEF.tol&&QA.rows.every(r=>V.count[r.key]===DEF.count[r.key]);
- $('qtool').innerHTML=same?`The tool's setting: ${s.things_counted?'everything inside':'building only'}, one empty cell allowed.`:
+ $('qtool').innerHTML=same?`The tool's setting: ${s.things_counted?'everything inside':'building only'}, ${tolLbl}.`:
   `The tool's setting gives ${(+s.met_pct).toFixed(1)} %. <button class="linkbtn" id="qreset">Back to it</button>`;
  for(const b of $('tol').children) b.className=+b.dataset.t===t?'on':'';
- const E=[5,14,2].slice(0,t), cm=s.s_req_m*100, tt=QA.tool_tol;
+ const E=[5,14,2].slice(0,t), cm=sCm, tt=QA.tool_tol;
  $('tolgrid').innerHTML=[...Array(16).keys()].map(i=>`<i class="${E.includes(i)?'e':''}"></i>`).join('');
- $('toltxt').innerHTML=(t===0?`A 20 cm patch meets ${cm} cm only when every one of its sixteen ${cm} cm cells holds a point.`:
-  `A 20 cm patch meets ${cm} cm when at most ${t} of its sixteen ${cm} cm cells ${t===1?'has':'have'} no point.`)+
+ $('toltxt').innerHTML=(t===0?`A ${gCm} cm patch meets ${cm} cm only when every one of its ${nCells} ${cm} cm cells holds a point (0 gaps).`:
+  `A ${gCm} cm patch meets ${cm} cm when at most ${t} of 16 (or equivalent fill share) ${cm} cm cells ${t===1?'has':'have'} no point.`)+
   ` ${t===tt?'This is the tool’s setting.':t<tt?`Stricter than the tool, which allows ${tt}.`:`More lenient than the tool, which allows ${tt}.`}`+
   ` It changes the shares above and below and the colours on the map.`;
  for(const i of $('pQ').querySelectorAll('input')){const d=i.dataset; i.checked=d.c?!!V.count[d.c]:d.s?!!V.show[d.s]:d.o?!!V.ov[d.o]:!!V.walk;}

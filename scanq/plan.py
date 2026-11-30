@@ -32,7 +32,9 @@ CLOSER, ENTER, EXPLORE, NO_FLOOR, BLOCKED, BEYOND = 0, 1, 2, 3, 4, 5
 
 
 def stand_cells(F, cell=0.20):
-    """Coarse standpoint lattice from the floor map: class and walking distance per cell."""
+    """Coarse standpoint lattice from the floor map: class and walking distance per cell.
+    REACH and CUT use the eroded C-space (stand_reach, stand_cut) so every standpoint
+    center is guaranteed to have full body clearance and a collision-free path."""
     k = max(1, int(round(cell / F["res"])))
     sh = (F["reach"].shape[0] // k, F["reach"].shape[1] // k)
     def pool(a, f):
@@ -41,26 +43,32 @@ def stand_cells(F, cell=0.20):
     cls = np.zeros(sh, np.int8)
     cls[pool(F["unknown"], np.sum) >= need] = UNK
     cls[pool(F["nofloor"], np.sum) >= need] = AIR
-    # a place to stand: every part of the cell is floor a person fits on. (With a majority
-    # vote the cell centre could lie on a blocked column next to a wall.)
-    cls[pool(F["cut"], np.sum) == k * k] = CUT
-    cls[pool(F["reach"], np.sum) == k * k] = REACH
+    # Every pixel of stand_reach / stand_cut is already eroded by BODY_M (full clearance).
+    # Requiring all k*k sub-cells keeps every standpoint center strictly inside C-space (>= body_m/2 clearance).
+    s_cut = F.get("stand_cut", F["cut"])
+    s_reach = F.get("stand_reach", F["reach"])
+    cls[pool(s_cut, np.sum) == k * k] = CUT
+    cls[pool(s_reach, np.sum) == k * k] = REACH
     dist = pool(F["dist"], np.min)
-    return dict(cls=cls, dist=dist, k=k, cell=k * F["res"], gl=F["gl"] // k if (F["gl"] % k == 0).all() else None,
+    fz_cell = pool(F["floor_z_xy"], np.mean) if F.get("floor_z_xy") is not None else None
+    return dict(cls=cls, dist=dist, fz=fz_cell, k=k, cell=k * F["res"],
+                gl=F["gl"] // k if (F["gl"] % k == 0).all() else None,
                 origin=F["gl"] * F["res"])
 
 
 def standpoints(Q, idx, F, G, R, max_inc_deg=60.0, el=(-30.0, 65.0), sensor_h=1.7, cell=0.20,
-                chunk=1500, log=None, Rt=None):
+                chunk=1500, log=None, Rt=None, r_min=0.50):
     """Visibility of target patches idx from the standpoint lattice.
     Returns (S, V): V is a sparse bool matrix cells x targets, true where the cell views
-    the target within R, under the incidence limit, with a free line of sight.
+    the target within [r_min, R], under the incidence limit, with a free line of sight.
+    Evaluates LOS hierarchically (REACH -> CUT -> AIR -> UNK) skipping lower-precedence
+    rays for targets already resolved by a higher-precedence class (exact output, ~2x faster).
     Rt: a tighter range limit per target (a patch already seen within R: closer than
     before). S["Vc"] is V restricted to the pairs within Rt."""
     S = stand_cells(F, cell)
-    cls = S["cls"]; c = S["cell"]; org = S["origin"]
+    cls = S["cls"]; c = S["cell"]; org = S["origin"]; fz_cell = S["fz"]
     sh = cls.shape
-    zs = F["floor_z"] + sensor_h
+    zs_const = F["floor_z"] + sensor_h
     Rt = np.full(len(idx), float(R)) if Rt is None else np.minimum(np.asarray(Rt, float), R)
     rad = int(np.ceil(R / c))
     oi, oj = np.meshgrid(np.arange(-rad, rad + 1), np.arange(-rad, rad + 1), indexing="ij")
@@ -79,19 +87,32 @@ def standpoints(Q, idx, F, G, R, max_inc_deg=60.0, el=(-30.0, 65.0), sensor_h=1.
         ci, cj = ci[ti, k], cj[ti, k]
         k_cls = cls[ci, cj]
         m = k_cls > 0
-        ti, ci, cj = ti[m], ci[m], cj[m]
-        P0 = np.column_stack([org[0] + (ci + 0.5) * c, org[1] + (cj + 0.5) * c, np.full(len(ci), zs)])
+        ti, ci, cj, k_cls = ti[m], ci[m], cj[m], k_cls[m]
+        zs = (fz_cell[ci, cj] + sensor_h) if fz_cell is not None else np.full(len(ci), zs_const)
+        P0 = np.column_stack([org[0] + (ci + 0.5) * c, org[1] + (cj + 0.5) * c, zs])
         v = cc[ti] - P0
         r = np.linalg.norm(v, axis=1)
         cosi = -np.einsum("ni,ni->n", v, nn[ti]) / np.maximum(r, 1e-9)
         cosi = np.where(tt[ti], np.abs(cosi), cosi)
         elev = np.degrees(np.arcsin(np.clip(v[:, 2] / np.maximum(r, 1e-9), -1, 1)))
-        m = (r <= R) & (r >= 0.4) & (cosi >= cmin) & (elev >= el[0]) & (elev <= el[1])
-        ti, ci, cj, P0, r = ti[m], ci[m], cj[m], P0[m], r[m]
+        m = (r <= R) & (r >= r_min) & (cosi >= cmin) & (elev >= el[0]) & (elev <= el[1])
+        ti, ci, cj, k_cls, P0, r = ti[m], ci[m], cj[m], k_cls[m], P0[m], r[m]
+        if not len(ti):
+            continue
         geo[s + np.unique(ti)] = True
-        blk = G_.los_blocked(G, P0, cc[ti])
-        ti, ci, cj, r = ti[~blk], ci[~blk], cj[~blk], r[~blk]
-        rows.append(ci * sh[1] + cj); cols.append(ti + s); near.append(r <= Rt[s + ti])
+        resolved = np.zeros(len(cc), bool)
+        # Strict precedence order: REACH > CUT > AIR > UNK. Once a target has >= 1 clear view
+        # from a higher-precedence floor class, lower-precedence rays never affect classify/actions.
+        for cl_code in (REACH, CUT, AIR, UNK):
+            sel = (k_cls == cl_code) & ~resolved[ti]
+            if not sel.any():
+                continue
+            ti_c, ci_c, cj_c, P0_c, r_c = ti[sel], ci[sel], cj[sel], P0[sel], r[sel]
+            blk = G_.los_blocked(G, P0_c, cc[ti_c])
+            ti_c, ci_c, cj_c, r_c = ti_c[~blk], ci_c[~blk], cj_c[~blk], r_c[~blk]
+            if len(ti_c):
+                resolved[ti_c] = True
+                rows.append(ci_c * sh[1] + cj_c); cols.append(ti_c + s); near.append(r_c <= Rt[s + ti_c])
         if log and s % (chunk * 10) == 0:
             log(f"      standpoints {s:,}/{len(idx):,}")
     rows = np.concatenate(rows) if rows else np.zeros(0, np.int64)
@@ -118,13 +139,17 @@ def classify(S, V):
     return kind
 
 
-def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20, 15, 10), same_frac=None):
+def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20, 15, 10),
+            same_frac=None, d_stop=5.0):
     """Greedy set cover, class by class. Each action is a zone of cells around the best one.
     area: what a target is worth (expected area fixed by a full view).
     same_frac: if given, a view that is within R but not within the target's own limit
     (S["Vc"]) is worth this fraction of a full view, and leaves the rest to be claimed.
+    d_stop: fixed stop/scan overhead [m equivalent] for ROI efficiency scoring on reachable
+    cells: score = gain / (walk_m + d_stop). Set d_stop=None for pure gain maximisation.
     Each action carries t (indices of its targets) and t_full (viewed within their limit)."""
     cls = S["cls"].ravel(); sh = S["cls"].shape; c = S["cell"]; org = S["origin"]
+    dist_flat = S["dist"].ravel()
     remaining = area.copy().astype(float)
     Vc = V if same_frac is None else S["Vc"]
     a = 1.0 if same_frac is None else float(same_frac)
@@ -139,7 +164,15 @@ def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20
         while len(out) - n0 < max_per_kind[code]:
             gain = Vf @ w
             gain[~cells] = 0
-            b = int(np.argmax(gain))
+            valid = cells & (gain >= min_gain)
+            if not valid.any():
+                break
+            if code == 0 and d_stop is not None:
+                cost = np.where(np.isfinite(dist_flat), dist_flat + float(d_stop), np.inf)
+                score = np.where(valid, gain / np.maximum(cost, 1e-6), -1.0)
+                b = int(np.argmax(score))
+            else:
+                b = int(np.argmax(gain))
             if gain[b] < min_gain:
                 break
             bi, bj = divmod(b, sh[1])
@@ -155,8 +188,9 @@ def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20
             tc = (centre[got] * wg[:, None]).sum(0) / max(g, 1e-9)
             xy = [float(org[0] + (bi + 0.5) * c), float(org[1] + (bj + 0.5) * c)]
             d = float(S["dist"][bi, bj])
+            roi = round(g / (d + float(d_stop)), 3) if (np.isfinite(d) and d_stop is not None) else None
             out.append(dict(kind=KINDS[code], xy=[round(xy[0], 2), round(xy[1], 2)],
-                            gain_m2=round(g, 1), n_patches=int(got.sum()),
+                            gain_m2=round(g, 1), roi=roi, n_patches=int(got.sum()),
                             walk_m=round(d, 1) if np.isfinite(d) else None,
                             target=[round(float(t), 2) for t in tc],
                             target_z=[round(float(centre[got, 2].min()), 2), round(float(centre[got, 2].max()), 2)],
@@ -165,8 +199,12 @@ def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20
             covered_by[got & (full | (covered_by < 0))] = len(out) - 1
             w[got & full] = 0.0
             w[got & ~full] *= 1 - a
-    # list order: kind first (what can be done now comes first), then gain
-    order = sorted(range(len(out)), key=lambda i: (KINDS.index(out[i]["kind"]), -out[i]["gain_m2"]))
+    # list order: kind first (what can be done now comes first), then ROI (if reachable) else gain
+    def _rank(i):
+        x = out[i]
+        primary = -x["roi"] if x["roi"] is not None else -x["gain_m2"]
+        return (KINDS.index(x["kind"]), primary, -x["gain_m2"])
+    order = sorted(range(len(out)), key=_rank)
     new = np.empty(len(out), np.int32); new[order] = np.arange(len(out))
     covered_by[covered_by >= 0] = new[covered_by[covered_by >= 0]]
     return [out[i] for i in order], covered_by

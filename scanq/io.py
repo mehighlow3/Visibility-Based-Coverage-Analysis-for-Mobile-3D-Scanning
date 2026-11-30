@@ -56,19 +56,23 @@ def trajectory(scan):
     return T[:, 0], T[:, 1:4], T[:, 4:8]
 
 
-def sweeps(scan, traj=None, drop=(), stride=1, min_range=0.4, max_range=15.0, t_end=None):
+def sweeps(scan, traj=None, drop=(), stride=1, min_range=0.50, max_range=15.0, t_end=None, topic=None):
     """Yield (t_rel, world[n,3], origin[n,3], range[n]) per sweep.
 
     drop: iterable of (t0, t1) windows in seconds from the start of the trajectory;
           sweeps inside are skipped (used to delete part of a walk on purpose).
+    topic: ROS PointCloud2 topic name; defaults to /vanjee_722z if present, else the first PointCloud2 topic.
     """
     from rosbags.highlevel import AnyReader
     t_traj, xyz_traj, q_traj = traj if traj is not None else trajectory(scan)
     t0 = t_traj[0]
     drop = [tuple(d) for d in drop]
-    bags = sorted((SCANS / scan).rglob("LIDAR_*.bag"))
+    bags = sorted((SCANS / scan).rglob("LIDAR_*.bag")) or sorted((SCANS / scan).rglob("*.bag"))
     with AnyReader(bags) as reader:
-        conns = [c for c in reader.connections if c.topic == TOPIC]
+        want = topic or TOPIC
+        conns = [c for c in reader.connections if c.topic == want]
+        if not conns and topic is None:
+            conns = [c for c in reader.connections if "PointCloud2" in c.msgtype][:1]
         for k, (conn, _, raw) in enumerate(reader.messages(connections=conns)):
             if k % stride:
                 continue

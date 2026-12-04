@@ -7,7 +7,7 @@ import zlib
 import numpy as np
 
 KIND_RGB = {"closer": (232, 120, 20), "enter": (200, 40, 60), "explore": (130, 60, 190),
-            "no_floor": (110, 150, 170), "blocked": (120, 120, 120), "beyond": (60, 60, 60)}
+            "no_floor": (110, 150, 170), "blocked": (120, 120, 120), "beyond": (78, 86, 118)}
 KIND_TEXT = {"closer": "Stand here", "enter": "Get into this space", "explore": "Not seen yet: go and look"}
 KIND_NAMES = ("closer", "enter", "explore", "no_floor", "blocked", "beyond")
 TYPE_TEXT = {"wall": "walls", "floor": "floor", "ceiling": "ceiling", "other_flat": "tilted flat surfaces",
@@ -221,7 +221,8 @@ def to_html(A, path, title=None):
                   tx=px(a["target"])[0], ty=px(a["target"])[1], gain=a["gain_m2"], gain_pct=a.get("gain_pct", 0.0),
                   roi=a.get("roi"), prio=a.get("priority", "high"), clr=a.get("clearance_m"),
                   walk=a["walk_m"], z=a["target_z"], floor=s["floor_z"], w=w(a["xy"]), tw=w(a["target"]),
-                  area=a["area_m2"], new=a["new_m2"], closer=a["closer_m2"], same=a["same_m2"],
+                  area=a["area_m2"], uarea=a.get("unique_area_m2", a["area_m2"]),
+                  new=a["new_m2"], closer=a["closer_m2"], same=a["same_m2"],
                   types=sorted([[TYPE_TEXT[k], v] for k, v in a["types"].items() if v >= 0.05], key=lambda t: -t[1]),
                   pts=cells(a)) for a in A["actions"]]
     for i, o in enumerate(F["openings"], 1):
@@ -507,8 +508,10 @@ const LEG_PLAN=
  `<span><i style="background:#ffd6be"></i>Unvisited floor</span>`+
  `<span><i style="background:#d6e8ec"></i>Window / no floor</span>`+
  `<span><i style="background:#deceb2"></i>Furniture</span>`+
- `<span><i style="background:#323237"></i>Walls / blocked</span>`+
+ `<span><i style="background:#323237"></i>Walls / obstacles</span>`+
  `<span><i style="background:#e2e2e8"></i>Unobserved</span>`+
+ `<span><i style="background:${D.col.blocked}"></i>View blocked</span>`+
+ `<span><i style="background:${D.col.beyond}"></i>Out of reach</span>`+
  `<span><i class="ln" style="background:#1b7a3a"></i>Your walk</span>`+
  `<span><i class="dot" style="background:${D.col.closer}"></i>Stand here</span>`+
  `<span><i class="dot" style="background:${D.col.enter}"></i>Enter space</span>`+
@@ -532,8 +535,14 @@ else $('recs').style.display='none';
 const LAB=[['missed','Missed'],['done','Rescanned'],['outside','Outside'],['glass','Behind glass'],['closed','No access'],['unwanted','Not wanted'],['wrong','Nothing there']];
 const LABN=Object.fromEntries(LAB), KEY='labels-'+s.scan;
 let st={labels:{},added:[]}; try{const o=JSON.parse(localStorage.getItem(KEY)||'null'); if(o&&o.labels&&o.added) st=o;}catch(e){}
-for(const id of Object.keys(st.labels)){const a=D.items.concat(st.added).find(i=>String(i.id)===id), l=st.labels[id];
- if(!a||Math.hypot(a.w[0]-l.xy[0],a.w[1]-l.xy[1])>0.5) delete st.labels[id];}
+const relabeled={};
+for(const [id,l] of Object.entries(st.labels)){
+ const pool=D.items.concat(st.added);
+ let a=pool.find(i=>String(i.id)===id&&Math.hypot(i.w[0]-l.xy[0],i.w[1]-l.xy[1])<=0.5);
+ if(!a){let best=0.5; for(const i of pool){const d=Math.hypot(i.w[0]-l.xy[0],i.w[1]-l.xy[1]); if(d<=best){best=d; a=i;}}}
+ if(a) relabeled[String(a.id)]={xy:a.w,l:l.l};
+}
+st.labels=relabeled;
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const all=()=>D.items.concat(st.added), lab=a=>(st.labels[a.id]||{l:[]}).l, off=a=>lab(a).some(k=>k!=='missed');
 const isDone=a=>lab(a).includes('done');
@@ -555,27 +564,31 @@ function visibleItems(){
 }
 function draw(){
  marks.innerHTML=''; hl.innerHTML=''; list.innerHTML='';
- const vis=visibleItems(), actVis=vis.filter(a=>!off(a));
+ const vis=visibleItems();
+ const actScope=all().filter(a=>(showMinor||!isMinor(a))&&!off(a));
  const nMinor=all().filter(a=>isMinor(a)).length;
  const nPrioOpen=all().filter(a=>!isMinor(a)&&!off(a)).length;
- const exclArea=all().filter(a=>isExcl(a)&&a.area!=null).reduce((u,a)=>u+a.area,0);
+ const nOpenings=all().filter(a=>a.opening&&!off(a)).length;
+ const nPrioStops=nPrioOpen-nOpenings;
+ const exclArea=all().filter(a=>isExcl(a)&&a.uarea!=null).reduce((u,a)=>u+a.uarea,0);
  const doneGain=all().filter(a=>isDone(a)&&!isExcl(a)&&a.gain!=null).reduce((u,a)=>u+a.gain,0);
  const effTot=Math.max(s.surface_m2-exclArea, s.met_m2, 1e-6);
  const curMet=Math.min(effTot, s.met_m2+doneGain);
  const curPct=100*curMet/effTot;
- const visGain=actVis.reduce((u,a)=>u+(a.gain||0),0);
+ const visGain=actScope.reduce((u,a)=>u+(a.gain||0),0);
  const visPct=effTot>0?100*visGain/effTot:0;
  const projPct=Math.min(100,curPct+visPct);
  const t1Sub=exclArea>0||doneGain>0
   ?`of ${fmt(effTot)} m² in-scope`+(exclArea>0?` (${fmt(exclArea)} m² excluded)`:'')+(doneGain>0?` (+${fmt(doneGain)} m² rescanned)`:'')
   :`of ${fmt(s.surface_m2)} m² ${s.things_counted?'surface':'building surface'} meets it`;
+ const openNote=nOpenings>0?` (${nPrioStops} stops + ${nOpenings} openings)`:'';
  $('tiles').innerHTML=
   `<div class="tile"><b>${curPct.toFixed(1)}%</b><span>${t1Sub}</span></div>`+
   `<div class="tile"><b>+${visPct.toFixed(1)}%</b><span>→ ${projPct.toFixed(1)}% (+${fmt(visGain)} m² expected)</span></div>`+
-  `<div class="tile"><b id="ntogo">${actVis.length}</b><span>${showMinor?'total places':`priority (${nMinor} minor hidden)`}</span></div>`;
+  `<div class="tile"><b id="ntogo">${actScope.length}</b><span>${showMinor?'total places':`priority${openNote}`+(nMinor?` · ${nMinor} minor hidden`:'')}</span></div>`;
  $('tminor').style.display=nMinor?'':'none';
  $('tminor').textContent=showMinor?`Hide minor touch-ups (${nMinor})`:`Show minor touch-ups (${nMinor})`;
- $('listhd').textContent=showMinor?`All places to go (${nPrioOpen} priority, ${nMinor} minor)`:`Priority places to go (${nPrioOpen})`;
+ $('listhd').textContent=showMinor?`All places to go (${nPrioOpen} priority${openNote}, ${nMinor} minor)`:`Priority places to go (${nPrioOpen}${openNote})`;
  for(const b of $('sortbar').children) b.className=b.dataset.sort===sortMode?'on':'';
  const cs=all().find(i=>i.id===sel);
  if(cs&&cs.pts){let d=''; const q=D.cpx; for(let i=0;i<cs.pts.length;i+=2) d+=`M${cs.pts[i]} ${cs.pts[i+1]}h${q}v${q}h${-q}z`;
@@ -611,7 +624,7 @@ function draw(){
    d.innerHTML=`<b>${fmt(a.area)} m²</b> in view from here fails the requirement (yellow on the map; adds <b>+${a.gain_pct.toFixed(2)}%</b> overall):`+
     `<br>${fmt(a.new)} m² was never seen from within ${s.range_m} m`+
     (a.closer>0?`; ${fmt(a.closer)} m² was, but from further away than from here`:'')+
-    (a.same>0?`; ${fmt(a.same)} m² was already seen from as close, so a second pass counts for about a third`:'')+`.`+
+    (a.same>0?`; ${fmt(a.same)} m² was already seen from as close, so a second pass counts for ${Math.round(100*s.same_frac)}%`:'')+`.`+
     `<br>${a.types.map(t=>`${t[0]} ${fmt(t[1])}`).join(' · ')} m²`;
    el.appendChild(d);}
   if(sel===a.id){const box=document.createElement('div'); box.className='chips';
@@ -657,7 +670,7 @@ $('foot').textContent=`A ${gCm} cm patch meets ${sCm} cm when `+
  (QA.tool_tol===0?`every one of its ${nCells} ${sCm} cm cells holds a point (0 gaps allowed). `:
   `at most ${QA.tool_tol} of its ${nCells} ${sCm} cm cells has no point. `)+
  `A place is credited with the failing patches it views from ${ms.r_min_m}–${s.range_m} m (${s.range_source||'spec'}), under ${s.max_incidence_deg}°, with a free line of sight and a collision-free C-space path. `+
- `Expected gain: about ${Math.round(10*s.p_fix.flat)} in 10 flat patches were fixed once seen within range for the first time or closer than before; a second pass from the same distance fixed about a third. `+
+ `Expected gain: about ${Math.round(10*s.p_fix.flat)} in 10 flat patches were fixed once seen within range for the first time or closer than before; a second pass from the same distance counts for ${Math.round(100*s.same_frac)}%. `+
  (s.things_counted?'':`Building only: walls, floor, ceiling and edges; furniture and clutter (sand-coloured) are excluded. `)+
  (s.closer_not_listed_m2>0?`${fmt(s.closer_not_listed_m2)} m² more lies in scattered bits too small to list. `:'')+
  `Tap a place to inspect its target patches or dismiss it with a label. Sensor ${s.sensor_height_m} m above floor; ${s.floor.reachable_m2} m² reachable (${s.floor.standable_m2||s.floor.reachable_m2} m² C-space), ${s.floor.cut_off_m2} m² cut off.`+
@@ -719,15 +732,15 @@ function statsQ(){
   $('r-'+r.key).classList.toggle('off',!V.count[r.key]); if(V.count[r.key]){A+=r.m2; M+=met;}}
  $('m-tot').textContent=fmt(A); $('p-tot').textContent=A>0?Math.round(100*M/A)+'%':'–';
  $('qpct').textContent=A>0?(100*M/A).toFixed(1)+'%':'–';
- $('qof').textContent=`of ${fmt(A)} m² counted surface meets ${s.s_req_m*100} cm`;
+ $('qof').textContent=`of ${fmt(A)} m² counted surface meets ${sCm} cm`;
  const same=V.tol===DEF.tol&&QA.rows.every(r=>V.count[r.key]===DEF.count[r.key]);
  $('qtool').innerHTML=same?`The tool's setting: ${s.things_counted?'everything inside':'building only'}, ${tolLbl}.`:
   `The tool's setting gives ${(+s.met_pct).toFixed(1)}%. <button class="linkbtn" id="qreset">Back to it</button>`;
  for(const b of $('tol').children) b.className=+b.dataset.t===t?'on':'';
  const E=[5,14,2].slice(0,t), cm=sCm, tt=QA.tool_tol;
  $('tolgrid').innerHTML=[...Array(16).keys()].map(i=>`<i class="${E.includes(i)?'e':''}"></i>`).join('');
- $('toltxt').innerHTML=(t===0?`A ${gCm} cm patch meets ${cm} cm only when every one of its ${nCells} ${cm} cm cells holds a point (0 gaps).`:
-  `A ${gCm} cm patch meets ${cm} cm when at most ${t} of 16 (or equivalent fill share) ${cm} cm cells ${t===1?'has':'have'} no point.`)+
+ $('toltxt').innerHTML=(t===0?`A ${gCm} cm patch meets ${cm} cm only when every one of its ${nCells} ${cm} cm cells holds a point (0 gaps, guaranteeing every point is within ${(cm*Math.SQRT2).toFixed(1)} cm of a sample).`:
+  `A ${gCm} cm patch meets ${cm} cm when at most ${t} of ${nCells} (or equivalent fill share) ${cm} cm cells ${t===1?'has':'have'} no point.`)+
   ` ${t===tt?'This is the tool’s setting.':t<tt?`Stricter than the tool, which allows ${tt}.`:`More lenient than the tool, which allows ${tt}.`}`+
   ` It changes the shares above and below and the colours on the map.`;
  for(const i of $('pQ').querySelectorAll('input')){const d=i.dataset; i.checked=d.c?!!V.count[d.c]:d.s?!!V.show[d.s]:d.o?!!V.ov[d.o]:!!V.walk;}

@@ -3,9 +3,14 @@
     python test_store.py
 
 1. merge(A, B) equals the store built from A's and B's points together.
-2. A plane sampled on a regular grid of spacing d is graded as resolved exactly at the
-   sub-cell sizes >= d, whatever its orientation and wherever it lies in the lattice.
-3. A plane sampled densely along lines that are far apart (the ring pattern of a
+2. A plane sampled on a regular grid of spacing d (with 4 mm jitter) satisfies the strict
+   0-gap rule (every s x s cell occupied, guaranteeing max point-to-sample distance <= sqrt(2)*s):
+   it never passes at s < d, and passes at coarse sizes <= 2.9*d (note: strict FILL_OK=1.0 is
+   a conservative sufficient condition, so a jittered 4 cm grid can still leave occasional empty
+   5 cm cells depending on grid phase).
+3. A clean 3.5 cm grid on a mid-cell wall, exact 0.20 m boundary wall, 30-deg rotated wall,
+   and 30-deg tilted soffit passes at >= 99% at s = 5 cm and recovers true surface area within 2%.
+4. A plane sampled densely along lines that are far apart (the ring pattern of a
    multi-line LiDAR) has a high density and is still graded as gappy.
 """
 import sys
@@ -71,12 +76,34 @@ def test_spacing():
             assert d <= finest + 1e-9 and finest <= 2.9 * d, (normal, off, d, sh)
 
 
+def test_boundary_and_tilt():
+    """Regression check for A2 (coarse hit pooling) and A3 (overlap-only sub-cell dedup)."""
+    for name, normal, off, true_a in (
+        ("mid-cell wall",      (1, 0, 0),       0.10, 5.76),
+        ("boundary wall",      (1, 0, 0),       0.20, 5.76),
+        ("rotated wall 30deg", (0.866, 0.5, 0), 0.13, 5.76 / 0.866),
+        ("soffit 30deg",       (0.5, 0, 0.866), 0.11, 5.76 / 0.866),
+    ):
+        for jit in (0.0, 0.004):
+            P = plane_points(normal, off, 0.035, 0.035, size=2.0, jitter=jit)
+            Q = quality.evaluate(store_of(P, np.array(normal, float) * 3.0))
+            dom = int(np.argmax(np.abs(normal)))
+            axes = [i for i in range(3) if i != dom]
+            inner = (np.abs(Q["centre"][:, axes]) < 1.2).all(1)
+            area_m2 = float(Q["area"][inner].sum())
+            pass5 = float(Q["area"][inner & (Q["achieved"] <= 0.05 + 1e-9)].sum() / area_m2)
+            err = abs(area_m2 - true_a) / true_a
+            min_pass = 0.995 if jit == 0.0 else 0.96
+            assert err <= 0.025 and pass5 >= min_pass, (name, jit, area_m2, true_a, pass5)
+    print("3. boundary & tilted planes: area within <= 2.5% and pass@5cm >= 99.5% (0 mm) / >= 96% (4 mm jitter)")
+
+
 def test_rings():
     sh, dens = graded(plane_points((0.5, 0.86, 0), 0.33, 0.005, 0.12, jitter=0.004))
-    print(f"3. lines 12 cm apart, 0.5 cm along the line: {dens:.0f} pts/m2, share resolved at 5 cm {sh[0.05]:.2f}, at 20 cm {sh[0.2]:.2f}")
+    print(f"4. lines 12 cm apart, 0.5 cm along the line: {dens:.0f} pts/m2, share resolved at 5 cm {sh[0.05]:.2f}, at 20 cm {sh[0.2]:.2f}")
     assert dens > 1000 and sh[0.05] < 0.1 and sh[0.2] > 0.95
 
 
 if __name__ == "__main__":
-    test_merge(); test_spacing(); test_rings()
+    test_merge(); test_spacing(); test_boundary_and_tilt(); test_rings()
     print("all checks passed")

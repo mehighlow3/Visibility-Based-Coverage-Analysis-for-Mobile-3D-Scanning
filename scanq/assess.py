@@ -158,9 +158,13 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
         ci, cj = np.clip(np.floor(np.array(a["xy"]) / F["res"]).astype(int) - F["gl"], 0, np.array(clear.shape) - 1)
         new_m2 = float(ar[new[t]].sum())
         gpct = 100.0 * a["gain_m2"] / max(tot, 1e-9)
-        # Priority: unentered/unseen spaces, or reachable stops that add meaningful quality
-        # (>= 6 m2 expected gain, or >= 5 m2 unseen-close surface, or >= 0.25% & >= 3 m2).
-        prio = "high" if (a["kind"] != "closer" or a["gain_m2"] >= 6.0 or (gpct >= 0.25 and a["gain_m2"] >= 3.0) or new_m2 >= 5.0) else "minor"
+        # Priority: unentered/unseen spaces with meaningful area (>= 3 m2 or >= 0.25%),
+        # or reachable stops that add meaningful quality (>= 6 m2 expected gain, or >= 5 m2
+        # unseen-close surface, or >= 0.25% & >= 3 m2).
+        if a["kind"] != "closer":
+            prio = "high" if (a["gain_m2"] >= 3.0 or gpct >= 0.25) else "minor"
+        else:
+            prio = "high" if (a["gain_m2"] >= 6.0 or (gpct >= 0.25 and a["gain_m2"] >= 3.0) or new_m2 >= 5.0) else "minor"
         a.update(clearance_m=round(float(clear[ci, cj]), 2), area_m2=round(float(ar.sum()), 1),
                  gain_pct=round(gpct, 2), priority=prio,
                  new_m2=round(new_m2, 1), closer_m2=round(float(ar[~new[t] & full].sum()), 1),
@@ -174,6 +178,8 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
     acts = [acts[i] for i in order]
     for i, a in enumerate(acts):
         a["id"] = i + 1
+        # Disjoint owned target area (each target counted at most once, for safe UI exclusion math)
+        a["unique_area_m2"] = round(float(area[idx][covered == i].sum()), 1)
     flat = Q["planar"]
     din = indom & ~outside                                # everything inside, things too
     def share(m):

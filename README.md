@@ -2,14 +2,14 @@
 
 From a mobile LiDAR scan and its trajectory, `scanq` measures which building surfaces meet a strict point-spacing requirement and computes collision-free standpoints that fix what failed. The output is machine-readable JSON (`quality.json`) and one self-contained HTML page (`scan_check.html`) that works offline on a phone, tablet, or PC.
 
-The requirement is a strict bound on gaps: **user-specified spacing `s` (default 5 cm) with 0 empty sub-cells allowed per `4s × 4s` surface patch.**
+The requirement is a strict bound on gaps: **user-specified spacing `s` (default 5 cm) with 0 empty sub-cells allowed per `4s × 4s` surface patch** (guaranteeing every surface point lies within $\le \sqrt{2}\,s = 7.1\text{ cm}$ of a sample on axis-aligned surfaces; worst-case empty circle diameter $\le 2\sqrt{2}\,s \approx 14.1\text{ cm}$).
 
 ## Offline action & evaluation pages
 
 | Scan | Page | Result (`s = 5 cm`, strict 0-gap, building only) |
 |---|---|---|
-| Institute floor, 24-min walk | [`out/institutGesamt/scanq/scan_check.html`](out/institutGesamt/scanq/scan_check.html) | **85.5%** of 3,009 m² passes (`R = 3.5 m` auto-calibrated); 16 priority stops (+3.9%), 0.0 m² false tilted |
-| Virtual 3D office (3-pass 2D + 3D + CDF) | [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) | **72.8% → 88.9% → 95.5%** exact exposed 3D mesh GT (`≤ 5 cm`), tracking `scanq` (**72.9% → 89.8% → 94.3%**) within 0.1–1.2 pp |
+| Institute floor, 24-min walk | [`out/institutGesamt/scanq/scan_check.html`](out/institutGesamt/scanq/scan_check.html) | **86.3%** of 3,092.8 m² passes (`R = 3.5 m` auto-calibrated); 10 priority stops (+3.19%) + 3 openings, 0.0 m² false tilted |
+| Virtual 3D office (3-pass 2D + 3D + CDF) | [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) | **73.4% → 89.7% → 96.3%** full-building 3D GT (`≤ 5 cm`, building hits only); per-patch validation **≤ 0.03% false-pass rate** at `≤ 7.1 cm` |
 
 GitHub shows HTML files as source code. To view one, download it ("Download raw file") and open it in Chrome, Edge, Firefox, or Safari. Nothing is loaded from the internet. `quality.json` next to each scan page holds the same numbers for programmatic use.
 
@@ -28,8 +28,8 @@ GitHub shows HTML files as source code. To view one, download it ("Download raw 
 ## How it works
 
 1. **Incremental patch store (`scanq/store.py`).** Each LiDAR point gets its own SLERP-interpolated pose and updates a 10 cm OctoMap and a `g = 4s` (default 20 cm) `PatchStore` keeping running moments, three 8×8 axis bitmasks, and closest viewing range across 64 directions. No points are kept; updates are O(1) per sweep and two sessions merge exactly.
-2. **Strict gap measure & boundary deduplication (`scanq/quality.py`).** Each patch fits a local plane, drops expected sub-cells in observed free space (surface ends), deduplicates same-facing planes straddling a voxel boundary along their dominant normal axis, and checks sub-cell fill at `s/2, s, 2s, 4s`. Default `FILL_OK = 1.0` (0 empty cells allowed) gives a clean geometric bound ($\le \sqrt{2}\,s$ on axis-aligned walls/floors; dominant-axis projection factor $1/|n_{\text{dom}}|$ on tilted planes).
-3. **Sensor-spec & self-calibrated range (`scanq/sensor.py`).** Viewing limits derive from `SensorSpec` (`beam_deg = 2.66°`, `r_min = 0.50 m`, `body_m = 0.50 m`; minimum scannable corridor width `0.75 m` for one wall / `1.00 m` for both opposing walls). Default `--range auto` self-calibrates effective range `R(s)` from the scan's own planar patches and falls back to the analytical formula `motion_gain * s / tan(beam_deg)` when all surfaces are close.
+2. **Strict gap measure & overlap-only dedup (`scanq/quality.py`).** Each patch fits a local plane, drops expected sub-cells in observed free space (surface ends), subtracts only genuinely overlapping expected sub-cells between face-adjacent same-facing voxels (`E[lose] &= ~E[win]`), pools hits at each sub-cell level *before* intersecting with expected cells, and checks fill at `s/2, s, 2s, 4s`. Default `FILL_OK = 1.0` (0 empty cells allowed) guarantees every surface point lies within $\le \sqrt{2}\,s$ (`7.1 cm` at `s = 5 cm`) of a sample on axis-aligned walls/floors (with a $1/|n_{\text{dom}}|$ factor on tilted planes).
+3. **Sensor-spec prior & self-calibrated range (`scanq/sensor.py`).** Viewing limits combine a `SensorSpec` prior (`beam_deg = 2.66°` nominal, `r_min = 0.50 m`, `body_m = 0.50 m`; minimum scannable corridor width `0.75 m` for one wall / `1.00 m` for both opposing walls; empirical handheld prior `3.44 m` at 5 cm) with default `--range auto` self-calibration from the scan's own planar patches (`share_ok = 0.80`).
 4. **Building vs. obstacles (`scanq/shell.py`).** Uses signed patch normals (`|n_z| > 0.90` for horizontal floor/ceiling/tops, `|n_z| < 0.35` for vertical walls), local floor height, neighbour classes, and a normal-coherent indoor sheet filter for real tilted architectural surfaces (≥ 1.0 m²; routing 90° corner seams to `edge` and scattered scraps to `clutter`). Furniture and clutter are excluded by default (`--things` counts them). Wall/floor occluded behind obstacles is estimated separately as **presumed wall / floor**.
 5. **Collision-free C-space & outdoor filtering (`scanq/grid.py`, `scanq/plan.py`).** Obstacles in `0.30–band_hi` m above the local floor (catching chairs and low tables; local `floor_z_xy` adapts automatically to ramps/split-levels) are eroded by `body_m` so every standpoint and walking path stays in collision-free C-space. Cut-off spaces require both **floor support (`≥ 20%`) and overhead ceiling support (`≥ 15%`)** on indoor scans, excluding both upper-floor and ground-floor outdoor windows.
 6. **ROI-damped set cover (`scanq/plan.py`, `scanq/assess.py`).** Hierarchical line-of-sight tests (`REACH → CUT → AIR → UNK`) find standpoints within `[r_min, R(s)]` and `≤ 60°` incidence; greedy set cover ranks reachable stops by `expected_gain / (walk_m + d_stop)`.
@@ -38,16 +38,17 @@ GitHub shows HTML files as source code. To view one, download it ("Download raw 
 
 Interactive 3-pass 2D + 3D WebGL + CDF viewer: [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) (generated by `experiments/export_sim_3d.py` & `experiments/sim_scan.py`).
 
-`experiments/sim_scan.py` simulates the 16-ring Raven LiDAR via Open3D `RaycastingScene` (matching `institutGesamt`'s handheld tilt `54° ± 10°`) in a furnished 18 m × 12 m × 3.0 m office wing (`698.7 m²` strictly exposed accessible building GT + `112.2 m²` locked room S3 = `810.9 m²` full building; 2 sloped soffits `10.0 m²`, 0.42–0.45 m chairs/coffee table, 2nd-floor windows + exterior facades, `0.65 m` narrow nook):
+`experiments/sim_scan.py` simulates the 16-ring Raven LiDAR via Open3D `RaycastingScene` (matching `institutGesamt`'s handheld tilt `54° ± 10°`) in a furnished 18 m × 12 m × 3.0 m office wing (`691.8 m²` strictly exposed accessible building GT + `112.2 m²` locked room S3 = `804.0 m²` full building; 2 sloped soffits `10.0 m²`, 0.42–0.45 m chairs/coffee table, 2nd-floor windows + exterior facades, `0.65 m` narrow nook; building-surface LiDAR hits only for GT distances):
 
+- **Per-patch validation (apples-to-apples on matched scanned patches):** **`≤ 0.03%` false-pass rate** at `≤ 7.1 cm (√2·s)` across all 3 passes (`0.03% / 0.01% / 0.02%`), with `83.8% → 94.1% → 96.3%` per-patch agreement at `≤ 5 cm`.
 - **3-pass closed-loop convergence vs. 100% exposed 3D mesh GT (`≤ 5 cm`):**
-  - **Pass 1 (initial):** **72.8%** GT vs. **72.9%** `scanq` (`+0.1 pp`; `62.7%` incl. locked room S3).
-  - **Pass 2 (+7 stops):** **88.9%** GT vs. **89.8%** `scanq` (`+0.9 pp`; `76.6%` incl. S3).
-  - **Pass 3 (+6 stops):** **95.5%** GT (`95.2%` at `≤ 3.5 cm`) vs. **94.3%** `scanq` (`−1.2 pp`; `82.3%` incl. S3), sloped soffits **100.0%** GT vs. **100.0%** `scanq`, total area **`707.9 m²`** vs. **`698.7 m²`** true (**within 1.3%**).
+  - **Pass 1 (initial):** **73.4%** GT (`76.1%` at `≤ 7.1 cm`; `63.2%` incl. locked S3); `scanq` grades `74.5%` of `462.3 m²` scanned (`R = 2.5 m`, 7 priority stops).
+  - **Pass 2 (+7 priority stops):** **89.7%** GT (`+112.8 m²`; `90.8%` at `≤ 7.1 cm`; `77.2%` incl. S3); `scanq` grades `91.0%` of `687.2 m²` scanned (`R = 3.5 m`, 1 priority stop).
+  - **Pass 3 (exhaustive: +4 stops incl. minor stops & openings):** **96.3%** GT (`96.5%` at `≤ 7.1 cm`; `82.9%` incl. S3); `scanq` grades `94.9%` of `775.0 m²` scanned (`R = 4.0 m`, 0 priority stops), sloped soffits **100.0%** GT / **100.0%** `scanq`.
 - **Presumed wall (Pass 1):** `7.7 m²` estimated vs. `9.5 m²` true furniture-occluded wall.
-- **3D collision feasibility:** **10/10 (100%)** standpoints and paths collision-free against true 3D furniture mesh (vs. **7/9 = 78%** with legacy 0.60 m band + opening).
-- **Real-scan 10-branch deletion test (`institutGesamt`):** **10/10** deleted branches detected (**8/10** in top 3, **5/10** at rank #1; median precision 0.68 vs. base rate 0.02–0.09).
-- **Adversarial stress suite (`experiments/test_edge_cases.py`):** **9/9 PASS** (ground-floor windows, 2.08 m low ceiling, 5.2 m & 7.2 m tall halls, 45° rotation, sparse 8-ring fast level robot, +1.10 m split-level ramp, custom `s = 0.04 m` overlay alignment, cramped 0.70 m hallway & 0-action room).
+- **Fair 3D collision feasibility (same `R = 2.5 m`, `r_min = 0.50 m`, exact `0.50 m` body):** **10/10 (100%)** standpoints & **7/10** paths collision-free against true 3D furniture mesh (vs. **8/11 (73%)** standpoints & **6/11 (55%)** paths with legacy 0.60 m band + un-eroded reach).
+- **Real-scan 10-branch deletion test (`institutGesamt`):** **10/10** deleted branches detected (**9/10** in top 3, **5/10** at rank #1; median precision 0.70 vs. base rate 0.05).
+- **Adversarial stress suite (`experiments/test_edge_cases.py`):** **9/9 PASS** (ground-floor windows, 2.08 m low ceiling, 5.2 m & 7.2 m tall halls, 45° rotation, sparse 8-ring fast level robot, +1.10 m split-level ramp, custom `s = 0.04 m` overlay alignment, cramped 0.70 m hallway connectivity & 0-action room).
 
 ## Run it
 

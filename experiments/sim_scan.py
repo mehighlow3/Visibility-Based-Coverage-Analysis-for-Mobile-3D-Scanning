@@ -427,9 +427,9 @@ def sample_gt_building(V, T, L, spacing=0.04, boxes=None):
     ar = np.concatenate(area_list)
     nm = np.vstack(nrm_list)
 
-    # Drop any sample whose front side (p + 2 cm * normal) is buried inside a solid wall/slab/soffit
-    # or outside the building envelope (eliminates floor/ceiling strips buried under 20 cm walls and
-    # hidden wall-wall junction faces so 100% of GT is physically exposed interior room surface).
+    # Drop any sample whose front side (p + 2 cm * normal) is buried inside a solid wall/slab/soffit/furniture
+    # or outside the building envelope (eliminates floor/ceiling strips buried under 20 cm walls,
+    # floor directly underneath solid floor-resting cabinets, and hidden wall-wall junction faces).
     if boxes is not None:
         probe = pts + 0.02 * nm
         buried = ((probe[:, 0] < 0.0) | (probe[:, 0] > 18.0)
@@ -437,7 +437,7 @@ def sample_gt_building(V, T, L, spacing=0.04, boxes=None):
                   | (probe[:, 2] < 0.0) | (probe[:, 2] > 3.0)
                   | ((probe[:, 0] > 11.98) & (probe[:, 1] < 4.82)))
         for lo, hi, bl in boxes:
-            if bl in (GT_WALL, GT_FLOOR, GT_CEILING, GT_CLOSED):
+            if bl in (GT_WALL, GT_FLOOR, GT_CEILING, GT_CLOSED, GT_FURNITURE):
                 buried |= ((probe >= lo + 1e-4) & (probe <= hi - 1e-4)).all(1)
         in_cor = (probe[:, 1] > 4.8) & (probe[:, 1] < 7.2)
         buried |= in_cor & (probe[:, 0] > 15.8) & (probe[:, 0] < 17.8) & (probe[:, 2] > 3.0 - 0.5 * (probe[:, 0] - 15.8) + 0.005)
@@ -449,14 +449,29 @@ def sample_gt_building(V, T, L, spacing=0.04, boxes=None):
     return pts, lbl, ar, nm
 
 
+BUILDING_GT_LABELS = (GT_WALL, GT_FLOOR, GT_CEILING, GT_TILTED)
+
+
+def filter_building_scan_pts(scan_pts, scan_tids, mesh_labels):
+    """Keep only simulated LiDAR hits that actually struck building surfaces (excludes furniture/outside)."""
+    m = np.isin(mesh_labels[scan_tids], BUILDING_GT_LABELS)
+    return scan_pts[m]
+
+
 def eval_gt_coverage(gt_pts, gt_lbl, gt_area, scan_pts, s_req=0.05):
-    """Exact ground-truth coverage: Euclidean distance from each true building point to nearest scan point."""
+    """Exact ground-truth coverage: Euclidean distance from each true building point to nearest building scan point.
+
+    Mathematical guarantee of a strict s x s cell grid (FILL_OK=1.0):
+      - Every surface point lies inside an occupied s x s cell, so its distance to the
+        nearest sample is <= sqrt(2) * s (= 7.07 cm for s = 5 cm) on axis-aligned surfaces
+        (worst-case empty circle diameter <= 2*sqrt(2)*s = 14.1 cm when samples sit at
+        opposite corners of 4 adjacent cells).
+    We report both <= s (5.0 cm) and <= sqrt(2)*s (7.07 cm).
+    """
     tree = cKDTree(scan_pts)
     dist, _ = tree.query(gt_pts, workers=-1)
-    # Theoretical max nearest-point distance inside a filled s x s square is sqrt(2)/2 * s (center to corner),
-    # and max point-to-point gap across adjacent cells is sqrt(2) * s. Report both s and sqrt(2)/2 * s!
-    r_strict = s_req / math.sqrt(2.0)   # 3.54 cm for s=5 cm: every surface point within r_strict of a sample -> max hole diameter <= 2*r_strict = sqrt(2)*s
-    r_s = s_req                         # 5.0 cm: nearest sample within s
+    r_s = s_req                         # 5.0 cm: nearest building sample within s
+    r_bound = math.sqrt(2.0) * s_req    # 7.07 cm: exact worst-case point-to-sample bound of strict s x s grid
     res = {}
     for code, name in ((None, "all_building"), (GT_WALL, "wall"), (GT_FLOOR, "floor"),
                        (GT_CEILING, "ceiling"), (GT_TILTED, "tilted")):
@@ -467,10 +482,76 @@ def eval_gt_coverage(gt_pts, gt_lbl, gt_area, scan_pts, s_req=0.05):
         res[name] = dict(
             area_m2=round(tot, 1),
             within_s_pct=round(100.0 * float(gt_area[m & (dist <= r_s)].sum()) / tot, 1),
-            within_s_over_sqrt2_pct=round(100.0 * float(gt_area[m & (dist <= r_strict)].sum()) / tot, 1),
+            within_sqrt2_s_pct=round(100.0 * float(gt_area[m & (dist <= r_bound)].sum()) / tot, 1),
             unseen_gt_20cm_m2=round(float(gt_area[m & (dist > 0.20)].sum()), 1),
         )
     return res, dist
+
+
+def eval_patch_agreement(R_assess, gt_pts, gt_nrm, gt_dist, s_req=0.05):
+    """Per-patch validation on matching scanned building patches (apples-to-apples confusion matrix).
+
+    Matches each dense GT building sample to the nearest graded scanq building patch within
+    half a patch diagonal (~0.15 m) with compatible normal (|n_gt . n_patch| >= 0.70).
+    For every matched patch, compares scanq's binary grade (achieved <= s_req) against the
+    patch's true worst-case GT point-to-sample distance (<= sqrt(2)*s_req and <= s_req).
+    """
+    Q = R_assess["Q"]
+    g = R_assess["B"]["store"].g
+    graded = R_assess["graded"] & ~R_assess["outside"]
+    p_idx = np.flatnonzero(graded)
+    if not len(p_idx):
+        return {}
+    p_ctr = Q["centre"][p_idx]
+    p_nrm = Q["normal"][p_idx]
+    p_area = Q["area"][p_idx]
+    p_pass = Q["achieved"][p_idx] <= s_req + 1e-9
+    p_is_edge = R_assess["cls"][p_idx] == 4  # shell.EDGE (two-plane corners have blended ~45 deg normals)
+
+    # Query top-3 nearest patches for each GT sample so wall/floor corner samples pick the normal-matching patch
+    tree = cKDTree(p_ctr)
+    dists, nn = tree.query(gt_pts, k=3, distance_upper_bound=0.75 * g, workers=-1)
+    best_p = np.full(len(gt_pts), -1, np.int32)
+    for k in range(3):
+        cand = nn[:, k]
+        valid = (best_p < 0) & (cand < len(p_idx)) & np.isfinite(dists[:, k])
+        if not valid.any():
+            continue
+        vi = np.flatnonzero(valid)
+        ci = cand[vi]
+        dot = np.abs(np.einsum("ni,ni->n", gt_nrm[vi], p_nrm[ci]))
+        min_dot = np.where(p_is_edge[ci], 0.45, 0.70)
+        ok = dot >= min_dot
+        best_p[vi[ok]] = ci[ok]
+
+    has_match = best_p >= 0
+    cnt = np.bincount(best_p[has_match], minlength=len(p_idx))
+    max_d = np.full(len(p_idx), -1.0)
+    np.maximum.at(max_d, best_p[has_match], gt_dist[has_match])
+    matched = cnt >= 3
+
+    out = dict(
+        graded_m2=round(float(p_area.sum()), 1),
+        matched_building_m2=round(float(p_area[matched].sum()), 1),
+        unmatched_non_gt_m2=round(float(p_area[~matched].sum()), 1),
+        scanq_pass_on_matched_pct=round(100.0 * float(p_area[matched & p_pass].sum()) / max(float(p_area[matched].sum()), 1e-9), 1),
+    )
+    tot_m = max(float(p_area[matched].sum()), 1e-9)
+    for label, thr in (("sqrt2_s", math.sqrt(2.0) * s_req), ("s", s_req)):
+        gt_ok = max_d <= thr + 1e-9
+        tp = float(p_area[matched & p_pass & gt_ok].sum())
+        tn = float(p_area[matched & ~p_pass & ~gt_ok].sum())
+        fp = float(p_area[matched & p_pass & ~gt_ok].sum())
+        fn = float(p_area[matched & ~p_pass & gt_ok].sum())
+        out[label] = dict(
+            threshold_cm=round(100.0 * thr, 2),
+            gt_pass_pct=round(100.0 * (tp + fn) / tot_m, 1),
+            agree_pct=round(100.0 * (tp + tn) / tot_m, 1),
+            false_pass_pct=round(100.0 * fp / max(tp + fp, 1e-9), 2),
+            false_fail_pct=round(100.0 * fn / max(tn + fn, 1e-9), 1),
+            tp_m2=round(tp, 1), tn_m2=round(tn, 1), fp_m2=round(fp, 1), fn_m2=round(fn, 1),
+        )
+    return out
 
 
 def eval_presumed_wall_gt(gt_pts, gt_lbl, gt_area, gt_nrm, boxes, scan_dist):
@@ -492,8 +573,9 @@ def eval_presumed_wall_gt(gt_pts, gt_lbl, gt_area, gt_nrm, boxes, scan_dist):
     )
 
 
-def point_collides(xy, boxes, half_w=0.22, z_lo=0.05, z_hi=1.95):
-    """True if a body box [x-half_w, x+half_w] x [y-half_w, y+half_w] x [z_lo, z_hi] hits any obstacle."""
+def point_collides(xy, boxes, half_w=0.25, z_lo=0.05, z_hi=1.95):
+    """True if a body box [x-half_w, x+half_w] x [y-half_w, y+half_w] x [z_lo, z_hi] hits any obstacle.
+    Default half_w=0.25 m matches sensor.RAVEN.body_m = 0.50 m."""
     x, y = xy
     plo = np.array([x - half_w, y - half_w, z_lo])
     phi = np.array([x + half_w, y + half_w, z_hi])
@@ -671,8 +753,8 @@ def make_figure(R1, R2, gt_pts, dist1, dist2, visited, boxes, out_path):
     axs[2].plot(100 * xs, c1, "-", color="#e87814", lw=2.0, label="Pass 1 (true mesh)")
     axs[2].plot(100 * xs, c2, "-", color="#1b7a3a", lw=2.0, label="Pass 1 + Pass 2 (true mesh)")
     axs[2].axvline(5.0, color="#333", ls="--", lw=1.0, label="s = 5.0 cm")
-    axs[2].axvline(5.0 / math.sqrt(2), color="#888", ls=":", lw=1.0, label="s / sqrt(2) = 3.5 cm")
-    axs[2].set_xlabel("Distance from true building surface to nearest LiDAR point [cm]")
+    axs[2].axvline(5.0 * math.sqrt(2), color="#888", ls=":", lw=1.0, label="sqrt(2)*s = 7.1 cm (grid bound)")
+    axs[2].set_xlabel("Distance from true building surface to nearest building LiDAR point [cm]")
     axs[2].set_ylabel("Observable building surface covered [%]")
     axs[2].set_title("Exact 3D Mesh Ground-Truth CDF", fontsize=10)
     axs[2].set_xlim(0, 20); axs[2].set_ylim(40, 101); axs[2].grid(alpha=0.25)
@@ -680,8 +762,10 @@ def make_figure(R1, R2, gt_pts, dist1, dist2, visited, boxes, out_path):
 
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=150)
+    tmp_path = out_path.with_suffix(".tmp.png")
+    fig.savefig(tmp_path, dpi=150)
     plt.close(fig)
+    tmp_path.replace(out_path)
 
 
 def main():
@@ -710,31 +794,34 @@ def main():
     ]
     t1, p1, R1_rot = waypoints_to_traj(wp1, speed=0.85, hz=10.0)
     print(f"2. Simulating Raven Pass 1 ({len(p1)} sweeps, {t1[-1]:.1f} s)...")
-    sweeps1, pts1, _ = simulate_walk(rc, t1, p1, R1_rot)
-    print(f"   Simulated {len(pts1):,} points")
+    sweeps1, pts1, tids1 = simulate_walk(rc, t1, p1, R1_rot)
+    bpts1 = filter_building_scan_pts(pts1, tids1, L)
+    print(f"   Simulated {len(pts1):,} points ({len(bpts1):,} on building surfaces)")
 
     B1 = build_scanq_state("virtual_office", sweeps1, t1, p1)
     R1 = A.assess(B1, s_req=0.05)
 
-    # Ground truth evaluation on Pass 1
-    gt1, dist1 = eval_gt_coverage(gt_pts, gt_lbl, gt_area, pts1, s_req=0.05)
+    # Ground truth evaluation on Pass 1 (building scan points only + per-patch confusion matrix)
+    gt1, dist1 = eval_gt_coverage(gt_pts, gt_lbl, gt_area, bpts1, s_req=0.05)
+    pa1 = eval_patch_agreement(R1, gt_pts, gt_nrm, dist1, s_req=0.05)
     pw1 = eval_presumed_wall_gt(gt_pts, gt_lbl, gt_area, gt_nrm, boxes, dist1)
     feas_new = check_feasibility(R1, boxes, legacy_mode=False)
 
-    # Compare collision feasibility against LEGACY grid settings (BAND=(0.6,2.0) + binary_opening)
-    print("3. Comparing collision feasibility vs legacy BAND=(0.6,2.0)+opening...")
+    # Apples-to-apples collision feasibility vs LEGACY grid settings (BAND=(0.6,2.0), un-eroded reach):
+    # uses the IDENTICAL R, r_min, and target set as Phase 1 so only floor-map/C-space differs.
+    print("3. Comparing collision feasibility vs legacy BAND=(0.6,2.0) (same R, r_min, 0.50 m body)...")
     old_band = grid.BAND
     grid.BAND = (0.60, 2.0)
     F_leg = grid.floor_map(R1["G"], R1["summary"]["floor_z"], B1["traj"][:, :2], 8.0)
     grid.BAND = old_band
-    # Emulate legacy stand_cells using dilated reach/cut (binary_opening)
     F_leg_open = dict(F_leg, stand_reach=F_leg["reach"], stand_cut=F_leg["cut"],
                       dist=grid.geodesic(F_leg["reach"], F_leg["seed"], F_leg["res"]))
-    S_leg, V_leg = plan.standpoints(R1["Q"], R1["idx"], F_leg_open, R1["G"], 4.0, 60.0,
-                                    R1["summary"]["elevation_deg"], R1["summary"]["sensor_height_m"], 0.20, r_min=0.40)
+    S_leg, V_leg = plan.standpoints(R1["Q"], R1["idx"], F_leg_open, R1["G"], R1["summary"]["range_m"], 60.0,
+                                    R1["summary"]["elevation_deg"], R1["summary"]["sensor_height_m"], 0.20,
+                                    r_min=sensor.RAVEN.r_min)
     k_leg = plan.classify(S_leg, V_leg)
     a_leg, _ = plan.actions(S_leg, V_leg, R1["Q"]["area"][R1["idx"]] * A.P_FIX_CLASS[R1["cls"][R1["idx"]]],
-                            k_leg, R1["Q"]["centre"][R1["idx"]], 1.0, same_frac=A.SAME_FRAC, d_stop=None)
+                            k_leg, R1["Q"]["centre"][R1["idx"]], 1.0, same_frac=A.SAME_FRAC, d_stop=5.0)
     for i, a in enumerate(a_leg):
         a["id"] = i + 1; a["priority"] = "high"
     feas_leg = check_feasibility(dict(F=F_leg_open, actions=a_leg), boxes, legacy_mode=True)
@@ -747,16 +834,18 @@ def main():
 
     # 4. Closed-loop virtual rescan following scanq's top priority standpoints
     print("4. Running closed-loop virtual Pass 2 following priority standpoints...")
-    wp2, visited = plan_virtual_rescan_waypoints(R1, max_stops=8)
+    wp2, visited = plan_virtual_rescan_waypoints(R1, max_stops=10)
     pred_gain_m2 = round(sum(a["gain_m2"] for a in visited), 1)
     t2, p2, R2_rot = waypoints_to_traj(wp2, speed=0.85, hz=10.0)
-    sweeps2, pts2, _ = simulate_walk(rc, t2, p2, R2_rot, seed=99)
+    sweeps2, pts2, tids2 = simulate_walk(rc, t2, p2, R2_rot, seed=99)
+    bpts2 = filter_building_scan_pts(pts2, tids2, L)
     print(f"   Pass 2 visited {len(visited)} priority stops ({len(p2)} sweeps, {t2[-1]:.1f} s, predicted +{pred_gain_m2} m2)")
 
     B2 = build_scanq_state("virtual_office_pass2", sweeps2, t2, p2, into=B1)
     R2 = A.assess(B2, s_req=0.05)
-    all_pts2 = np.vstack([pts1, pts2])
-    gt2, dist2 = eval_gt_coverage(gt_pts, gt_lbl, gt_area, all_pts2, s_req=0.05)
+    all_bpts2 = np.vstack([bpts1, bpts2])
+    gt2, dist2 = eval_gt_coverage(gt_pts, gt_lbl, gt_area, all_bpts2, s_req=0.05)
+    pa2 = eval_patch_agreement(R2, gt_pts, gt_nrm, dist2, s_req=0.05)
 
     d2 = ROOT / "out" / "virtual_office_pass2" / "scanq"
     d2.mkdir(parents=True, exist_ok=True)
@@ -780,7 +869,7 @@ def main():
     scanq_tgt_m2 = round(float(tgt_area.sum()), 1)
 
     gt_gain_s_m2 = round((gt2["all_building"]["within_s_pct"] - gt1["all_building"]["within_s_pct"]) / 100.0 * gt1["all_building"]["area_m2"], 1)
-    gt_gain_strict_m2 = round((gt2["all_building"]["within_s_over_sqrt2_pct"] - gt1["all_building"]["within_s_over_sqrt2_pct"]) / 100.0 * gt1["all_building"]["area_m2"], 1)
+    gt_gain_bound_m2 = round((gt2["all_building"]["within_sqrt2_s_pct"] - gt1["all_building"]["within_sqrt2_s_pct"]) / 100.0 * gt1["all_building"]["area_m2"], 1)
 
     make_figure(R1, R2, gt_pts, dist1, dist2, visited, boxes, ROOT / "figures" / "sim_office_eval.png")
 
@@ -789,6 +878,8 @@ def main():
         pass2_summary=R2["summary"],
         gt_pass1=gt1,
         gt_pass2=gt2,
+        patch_agreement_pass1=pa1,
+        patch_agreement_pass2=pa2,
         presumed_wall_eval=dict(
             scanq_presumed_wall_m2=R1["summary"]["presumed"]["presumed_wall_m2"],
             scanq_unseen_wall_m2=R1["summary"]["presumed"]["unseen_wall_m2"],
@@ -808,9 +899,9 @@ def main():
             gt_within_5cm_before_pct=gt1["all_building"]["within_s_pct"],
             gt_within_5cm_after_pct=gt2["all_building"]["within_s_pct"],
             gt_within_5cm_gain_m2=gt_gain_s_m2,
-            gt_strict_before_pct=gt1["all_building"]["within_s_over_sqrt2_pct"],
-            gt_strict_after_pct=gt2["all_building"]["within_s_over_sqrt2_pct"],
-            gt_strict_gain_m2=gt_gain_strict_m2,
+            gt_within_sqrt2_s_before_pct=gt1["all_building"]["within_sqrt2_s_pct"],
+            gt_within_sqrt2_s_after_pct=gt2["all_building"]["within_sqrt2_s_pct"],
+            gt_within_sqrt2_s_gain_m2=gt_gain_bound_m2,
         ),
         elapsed_s=round(time.time() - t0, 1),
     )
@@ -818,18 +909,22 @@ def main():
     json.dump(results, open(out_json, "w"), indent=1)
     print("\n=== VIRTUAL 3D OFFICE GROUND-TRUTH SUMMARY ===")
     print(f"  1. Coverage Pass 1:  scanq={R1['summary']['met_pct']}% (of {R1['summary']['surface_m2']} m2 scanned) | "
-          f"GT <=5cm={gt1['all_building']['within_s_pct']}% | GT <=3.54cm={gt1['all_building']['within_s_over_sqrt2_pct']}% (of {gt1['all_building']['area_m2']} m2 true)")
+          f"GT <=5cm={gt1['all_building']['within_s_pct']}% | GT <=7.1cm={gt1['all_building']['within_sqrt2_s_pct']}% (of {gt1['all_building']['area_m2']} m2 true)")
+    print(f"     Per-patch agreement (Pass 1, {pa1['matched_building_m2']} m2 matched, {pa1['unmatched_non_gt_m2']} m2 cabinet/non-GT): "
+          f"at <=7.1cm agree={pa1['sqrt2_s']['agree_pct']}% (FP={pa1['sqrt2_s']['false_pass_pct']}%, FN={pa1['sqrt2_s']['false_fail_pct']}%) | "
+          f"at <=5cm agree={pa1['s']['agree_pct']}%")
     for cls in ("wall", "floor", "ceiling", "tilted"):
         sc_k = "other_flat" if cls == "tilted" else cls
         sc_p = R1["summary"]["by_class"][sc_k]["met_pct"]
-        print(f"       {cls:8s}: scanq={sc_p:5.1f}%  |  GT <=5cm={gt1[cls]['within_s_pct']:5.1f}%  |  GT <=3.54cm={gt1[cls]['within_s_over_sqrt2_pct']:5.1f}%  (true {gt1[cls]['area_m2']} m2)")
+        print(f"       {cls:8s}: scanq={sc_p:5.1f}%  |  GT <=5cm={gt1[cls]['within_s_pct']:5.1f}%  |  GT <=7.1cm={gt1[cls]['within_sqrt2_s_pct']:5.1f}%  (true {gt1[cls]['area_m2']} m2)")
     print(f"  2. Presumed wall:    scanq={R1['summary']['presumed']['presumed_wall_m2']} m2 vs GT furniture-occluded={pw1['gt_wall_occluded_by_furniture_m2']} m2 "
           f"| unseen (no furn): scanq={R1['summary']['presumed']['unseen_wall_m2']} m2 vs GT={pw1['gt_wall_unseen_no_furniture_m2']} m2")
-    print(f"  3. 3D Feasibility:   Phase 1 (0.30m + C-space): {feas_new['standpoints_ok']}/{feas_new['n_closer']} standpoints OK, {feas_new['paths_ok']}/{feas_new['n_closer']} paths OK")
-    print(f"                       Legacy  (0.60m + opening): {feas_leg['standpoints_ok']}/{feas_leg['n_closer']} standpoints OK, {feas_leg['paths_ok']}/{feas_leg['n_closer']} paths OK")
+    print(f"  3. 3D Feasibility (0.50m body, same R={R1['summary']['range_m']}m, r_min=0.50m): "
+          f"Phase 1: {feas_new['standpoints_ok']}/{feas_new['n_closer']} standpoints OK, {feas_new['paths_ok']}/{feas_new['n_closer']} paths OK | "
+          f"Legacy: {feas_leg['standpoints_ok']}/{feas_leg['n_closer']} standpoints OK, {feas_leg['paths_ok']}/{feas_leg['n_closer']} paths OK")
     print(f"  4. Closed-loop ({len(visited)} stops, {t2[-1]:.0f}s): predicted +{pred_gain_m2} m2 | scanq fixed {scanq_fixed_m2}/{scanq_tgt_m2} m2 ({results['closed_loop']['scanq_target_fixed_pct']}%) | "
           f"scanq {R1['summary']['met_pct']}% -> {R2['summary']['met_pct']}% | GT <=5cm {gt1['all_building']['within_s_pct']}% -> {gt2['all_building']['within_s_pct']}% (+{gt_gain_s_m2} m2) | "
-          f"GT <=3.54cm {gt1['all_building']['within_s_over_sqrt2_pct']}% -> {gt2['all_building']['within_s_over_sqrt2_pct']}% (+{gt_gain_strict_m2} m2)")
+          f"GT <=7.1cm {gt1['all_building']['within_sqrt2_s_pct']}% -> {gt2['all_building']['within_sqrt2_s_pct']}% (+{gt_gain_bound_m2} m2)")
     print(f"  Wrote {out_json}, figures/sim_office_eval.png, and out/virtual_office*/scanq/scan_check.html ({results['elapsed_s']} s)")
 
 

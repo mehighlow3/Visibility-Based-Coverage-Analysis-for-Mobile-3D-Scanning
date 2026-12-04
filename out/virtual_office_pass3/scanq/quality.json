@@ -1,0 +1,203 @@
+{
+ "summary": {
+  "scan": "virtual_office_pass3",
+  "s_req_m": 0.05,
+  "fill_ok": 1.0,
+  "range_m": 4.0,
+  "range_source": "auto-calibrated",
+  "r_min_m": 0.5,
+  "max_incidence_deg": 60.0,
+  "d_stop_m": 5.0,
+  "sensor": {
+   "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+   "n_rings": 16,
+   "beam_deg": 2.66,
+   "r_min_m": 0.5,
+   "max_range_m": 15.0,
+   "max_inc_deg": 60.0,
+   "motion_gain": 3.2,
+   "body_m": 0.5,
+   "min_space": {
+    "r_min_m": 0.5,
+    "body_width_m": 0.5,
+    "min_one_wall_width_m": 0.75,
+    "min_both_walls_width_m": 1.0
+   }
+  },
+  "elevation_deg": [
+   -50.0,
+   79.0
+  ],
+  "floor_z": 0.07,
+  "ceil_z": 2.98,
+  "sensor_height_m": 1.48,
+  "warnings": [],
+  "surface_m2": 707.9,
+  "met_m2": 667.4,
+  "met_pct": 94.3,
+  "deficit_m2": 40.5,
+  "deficit_by_kind": {
+   "closer": 20.4,
+   "enter": 0.0,
+   "explore": 0.1,
+   "blocked": 0.4,
+   "beyond": 0.4,
+   "limit": 19.1
+  },
+  "deficit_never_seen_close_m2": 3.7,
+  "deficit_seen_close_m2": 36.8,
+  "closer_not_listed_m2": 15.3,
+  "met_pct_flat": 95.3,
+  "things_counted": false,
+  "by_class": {
+   "wall": {
+    "m2": 355.0,
+    "met_pct": 94.5
+   },
+   "floor": {
+    "m2": 137.1,
+    "met_pct": 94.6
+   },
+   "ceiling": {
+    "m2": 136.9,
+    "met_pct": 98.6
+   },
+   "other_flat": {
+    "m2": 9.4,
+    "met_pct": 100.0
+   },
+   "edge": {
+    "m2": 69.5,
+    "met_pct": 83.4
+   },
+   "top": {
+    "m2": 19.6,
+    "met_pct": 82.7
+   },
+   "clutter": {
+    "m2": 93.1,
+    "met_pct": 93.1
+   }
+  },
+  "things_m2": 112.8,
+  "things_met_pct": 91.3,
+  "building_m2": 707.9,
+  "building_met_pct": 94.3,
+  "hidden": {
+   "floor_under_things_m2": 2.1,
+   "wall_behind_things_m2": 7.8,
+   "wall_not_seen_m2": 0.2,
+   "things_footprint_m2": 22.4
+  },
+  "presumed": {
+   "presumed_wall_m2": 7.8,
+   "presumed_floor_m2": 2.1,
+   "unseen_wall_m2": 0.2
+  },
+  "p_fix": {
+   "flat": 0.9,
+   "edge": 0.85,
+   "top": 0.8,
+   "clutter": 0.4
+  },
+  "closer_frac": 0.75,
+  "same_frac": 0.4,
+  "outside_m2": 79.4,
+  "achieved_pct": {
+   "2.5 cm": 59.6,
+   "5 cm": 34.7,
+   "10 cm": 4.8,
+   "20 cm": 0.9
+  },
+  "floor": {
+   "reachable_m2": 122.1,
+   "standable_m2": 89.9,
+   "cut_off_m2": 1.8,
+   "no_floor_m2": 128.1,
+   "floor_seen_share": {
+    "reach": 1.0,
+    "cut": 1.0,
+    "nofloor": 0.0
+   },
+   "ceil_seen_share": {
+    "reach": 1.0,
+    "cut": 1.0,
+    "nofloor": 0.0
+   },
+   "local_floor": false,
+   "band": [
+    0.3,
+    2.0
+   ],
+   "openings": 0,
+   "traj_on_walk": 0.989,
+   "traj_on_stand": 0.927
+  },
+  "actions": 1,
+  "actions_gain_m2": 3.2,
+  "actions_gain_pct": 0.45,
+  "priority_actions": 1,
+  "priority_gain_m2": 3.2,
+  "priority_gain_pct": 0.45,
+  "time_s": {
+   "quality": 1.75,
+   "dense_grid": 5.7,
+   "plan": 4.0,
+   "total": 11.8
+  },
+  "recommendations": [
+   "Keep within 4 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+   "91% of failing area was already seen within 4 m yet still had gaps: walk slightly slower (~0.5\u20130.8 m/s) and tilt gently so laser rings sweep across the surface.",
+   "Wall/ceiling/floor corners account for ~28% of the deficit: linger half a second when turning corners."
+  ]
+ },
+ "actions": [
+  {
+   "kind": "closer",
+   "xy": [
+    15.7,
+    10.0
+   ],
+   "gain_m2": 3.2,
+   "roi": 0.508,
+   "n_patches": 145,
+   "walk_m": 1.3,
+   "target": [
+    16.48,
+    10.56,
+    1.37
+   ],
+   "target_z": [
+    -0.0,
+    3.0
+   ],
+   "clearance_m": 0.5,
+   "area_m2": 5.1,
+   "gain_pct": 0.45,
+   "priority": "high",
+   "new_m2": 0.5,
+   "closer_m2": 2.1,
+   "same_m2": 2.4,
+   "types": {
+    "wall": 2.2,
+    "floor": 0.8,
+    "ceiling": 0.8,
+    "other_flat": 0.0,
+    "edge": 1.2
+   },
+   "id": 1
+  }
+ ],
+ "openings": [],
+ "frame": {
+  "origin_xy": [
+   -7.6000000000000005,
+   -7.5
+  ],
+  "res_m": 0.1,
+  "shape": [
+   322,
+   277
+  ]
+ }
+}

@@ -260,7 +260,7 @@ def build_office_complex():
     return sb.build()
 
 
-def waypoints_to_traj(waypoints, speed=0.85, hz=10.0, sensor_h=1.55, tilt_deg=32.0):
+def waypoints_to_traj(waypoints, speed=0.85, hz=10.0, sensor_h=1.55, tilt_deg=54.0):
     """Turn 2D waypoints [(x, y), ...] or [(x, y, dwell_s), ...] into 10 Hz sensor poses (pos, R)."""
     pts, times = [], []
     t = 0.0
@@ -296,9 +296,9 @@ def waypoints_to_traj(waypoints, speed=0.85, hz=10.0, sensor_h=1.55, tilt_deg=32
                 yaw = math.atan2(dy, dx)
             else:
                 yaw += 0.15  # gentle scan pan while dwelling at a standpoint
-        # Handheld tilt with gentle walking sway (matches real Raven median tilt 28-42 deg)
-        pitch = math.radians(tilt_deg + 7.0 * math.sin(1.7 * T[i]))
-        roll = math.radians(6.0 * math.sin(2.3 * T[i] + 0.5))
+        # Handheld tilt with gentle walking sway (matches real institutGesamt tilt: med ~58 deg, el [-48, +74] deg)
+        pitch = math.radians(tilt_deg + 10.0 * math.sin(1.7 * T[i]))
+        roll = math.radians(8.0 * math.sin(2.3 * T[i] + 0.5))
         cy, sy = math.cos(yaw), math.sin(yaw)
         cp, sp = math.cos(pitch), math.sin(pitch)
         cr, sr = math.cos(roll), math.sin(roll)
@@ -381,10 +381,8 @@ def build_scanq_state(name, sweeps, traj_t, traj_pos, res=0.10, g=0.20, nb=8, ma
                 n_sweep=len(sweeps), n_pts=n_pts, timing=dict())
 
 
-def sample_gt_building(V, T, L, spacing=0.04):
-    """Uniform dense ground-truth samples on every observable interior building triangle."""
-    # Restrict to interior observable building labels (wall, floor, ceiling, tilted)
-    # Exclude exterior faces of the outer shell (only keep interior-facing triangles of the building).
+def sample_gt_building(V, T, L, spacing=0.04, boxes=None):
+    """Uniform dense ground-truth samples on every physically exposed interior building surface."""
     v0, v1, v2 = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
     cross = np.cross(v1 - v0, v2 - v0)
     area = 0.5 * np.linalg.norm(cross, axis=1)
@@ -392,7 +390,6 @@ def sample_gt_building(V, T, L, spacing=0.04):
     ctr = (v0 + v1 + v2) / 3.0
 
     # Keep only interior-facing surfaces inside the observable wing
-    # Outer box faces point outward beyond [0.15, 17.85] x [0.15, 11.85] x [-0.01, 3.01]
     interior = (
         np.isin(L, (GT_WALL, GT_FLOOR, GT_CEILING, GT_TILTED))
         & (ctr[:, 0] > 0.15) & (ctr[:, 0] < 17.85)
@@ -405,7 +402,12 @@ def sample_gt_building(V, T, L, spacing=0.04):
     interior &= ~((L == GT_FLOOR) & (nrm[:, 2] < 0.5))
     interior &= ~((L == GT_CEILING) & (nrm[:, 2] > -0.5))
     interior &= ~((L == GT_WALL) & (np.abs(nrm[:, 2]) > 0.5))
-    interior &= ~((L == GT_TILTED) & (nrm[:, 2] > 0.5))
+    # Keep ONLY the visible downward-sloped interior faces of the soffit prisms (drop hidden top, back & end-caps)
+    interior &= ~((L == GT_TILTED) & ((nrm[:, 2] > -0.15) | (nrm[:, 2] < -0.95)))
+    # Drop ceiling/end-wall triangles buried behind the solid soffit prisms (physically un-hittable)
+    in_cor_y = (ctr[:, 1] > 4.75) & (ctr[:, 1] < 7.25)
+    interior &= ~((L == GT_CEILING) & in_cor_y & ((ctr[:, 0] < 1.8) | (ctr[:, 0] > 15.8)))
+    interior &= ~((L == GT_WALL) & in_cor_y & (((ctr[:, 0] < 0.25) & (ctr[:, 2] > 1.9)) | ((ctr[:, 0] > 17.75) & (ctr[:, 2] > 2.0))))
 
     rng = np.random.default_rng(123)
     pts_list, lbl_list, area_list, nrm_list = [], [], [], []
@@ -420,8 +422,31 @@ def sample_gt_building(V, T, L, spacing=0.04):
         lbl_list.append(np.full(n, L[ti], np.int32))
         area_list.append(np.full(n, a / n, np.float64))
         nrm_list.append(np.broadcast_to(nrm[ti], (n, 3)))
-    return (np.vstack(pts_list), np.concatenate(lbl_list),
-            np.concatenate(area_list), np.vstack(nrm_list))
+    pts = np.vstack(pts_list)
+    lbl = np.concatenate(lbl_list)
+    ar = np.concatenate(area_list)
+    nm = np.vstack(nrm_list)
+
+    # Drop any sample whose front side (p + 2 cm * normal) is buried inside a solid wall/slab/soffit
+    # or outside the building envelope (eliminates floor/ceiling strips buried under 20 cm walls and
+    # hidden wall-wall junction faces so 100% of GT is physically exposed interior room surface).
+    if boxes is not None:
+        probe = pts + 0.02 * nm
+        buried = ((probe[:, 0] < 0.0) | (probe[:, 0] > 18.0)
+                  | (probe[:, 1] < 0.0) | (probe[:, 1] > 12.0)
+                  | (probe[:, 2] < 0.0) | (probe[:, 2] > 3.0)
+                  | ((probe[:, 0] > 11.98) & (probe[:, 1] < 4.82)))
+        for lo, hi, bl in boxes:
+            if bl in (GT_WALL, GT_FLOOR, GT_CEILING, GT_CLOSED):
+                buried |= ((probe >= lo + 1e-4) & (probe <= hi - 1e-4)).all(1)
+        in_cor = (probe[:, 1] > 4.8) & (probe[:, 1] < 7.2)
+        buried |= in_cor & (probe[:, 0] > 15.8) & (probe[:, 0] < 17.8) & (probe[:, 2] > 3.0 - 0.5 * (probe[:, 0] - 15.8) + 0.005)
+        buried |= in_cor & (probe[:, 0] > 0.2) & (probe[:, 0] < 1.8) & (probe[:, 2] > 1.9 + (1.1 / 1.6) * (probe[:, 0] - 0.2) + 0.005)
+        on_outer_wall = (probe[:, 0] < 0.20) | (probe[:, 0] > 17.80) | (probe[:, 1] < 0.20) | (probe[:, 1] > 11.80)
+        buried |= np.isin(lbl, (GT_FLOOR, GT_CEILING)) & on_outer_wall
+        keep = ~buried
+        pts, lbl, ar, nm = pts[keep], lbl[keep], ar[keep], nm[keep]
+    return pts, lbl, ar, nm
 
 
 def eval_gt_coverage(gt_pts, gt_lbl, gt_area, scan_pts, s_req=0.05):
@@ -665,7 +690,7 @@ def main():
     mesh, V, T, L, boxes = build_office_complex()
     rc = o3d.t.geometry.RaycastingScene()
     rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
-    gt_pts, gt_lbl, gt_area, gt_nrm = sample_gt_building(V, T, L, spacing=0.04)
+    gt_pts, gt_lbl, gt_area, gt_nrm = sample_gt_building(V, T, L, spacing=0.04, boxes=boxes)
     print(f"   Mesh: {len(T):,} triangles | GT observable building area: {gt_area.sum():.1f} m2 ({len(gt_pts):,} samples)")
 
     # Pass 1 trajectory:

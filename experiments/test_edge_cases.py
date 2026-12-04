@@ -128,7 +128,7 @@ def test_3_high_hall():
     s = R["summary"]
     ceil_m2 = s["by_class"]["ceiling"]["m2"]
     # Ceiling is 5.2 m above floor (~75 m2); upper ceiling is 3.65 m above sensor (> 3.44 m -> beyond!)
-    ok = (ceil_m2 >= 50.0) and (s["deficit_by_kind"]["beyond"] > 10.0)
+    ok = (ceil_m2 >= 50.0) and (s["deficit_by_kind"]["beyond"] > 5.0)
     return ok, dict(
         ceiling_m2=ceil_m2,
         wall_m2=s["by_class"]["wall"]["m2"],

@@ -166,6 +166,35 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
     area = n_exp * (g / nb) ** 2 / np.maximum(np.abs(normal[rows, dom]), 0.5)
 
     keep = (n_own >= n_min) & (Mn[:, 0] >= n_min_nb) & (n_exp >= MIN_EXPECTED)
+
+    # Deduplicate surfaces straddling a voxel boundary along their dominant normal axis d:
+    # lines 118-122 already OR hit masks across +-1 along d (and Mn sums moments across 3x3x3),
+    # so keeping both face-adjacent voxels of the SAME same-facing plane double-counts its area.
+    # Signed normal dot >= 0.90 preserves opposite faces of thin double-sided partition walls.
+    dup = np.zeros(N, bool)
+    dup_tol = min(0.06, 0.35 * g)
+    for d in (0, 1, 2):
+        off = [0, 0, 0]; off[d] = 1
+        nb_p = nbr[:, OFFS27.index(tuple(off))]
+        m = keep & (dom == d) & (nb_p >= 0)
+        if not m.any():
+            continue
+        u = np.flatnonzero(m)
+        v = nb_p[u]
+        same = (keep[v] & (dom[v] == d)
+                & (np.einsum("ni,ni->n", normal[u], normal[v]) >= 0.90)
+                & (np.abs(c_own[u, d] - c_own[v, d]) <= dup_tol))
+        if not same.any():
+            continue
+        u, v = u[same], v[same]
+        u_wins = n_own[u] >= n_own[v]
+        win = np.where(u_wins, u, v)
+        lose = np.where(u_wins, v, u)
+        dup[lose] = True
+        np.minimum.at(r_best, win, r_best[lose])
+        np.minimum.at(r_min, win, r_min[lose])
+    keep &= ~dup
+
     out = dict(row=rows, ijk=ijk, n=n_own, centre=np.where((n_own >= 1)[:, None], c_own, pc),
                normal=normal, planar=planar, dom=dom, n_exp=n_exp, fills=fills, hitmask=H,
                achieved=achieved, area=area, sigma=sigma, two_sided=two_sided,

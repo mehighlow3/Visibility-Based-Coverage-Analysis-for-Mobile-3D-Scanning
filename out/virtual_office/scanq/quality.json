@@ -34,22 +34,22 @@
   "warnings": [
    "Self-calibrated range R=2.5 m differs from nominal handheld spec 3.44 m (different speed, tilt, or sensor)."
   ],
-  "surface_m2": 523.8,
-  "met_m2": 367.2,
-  "met_pct": 70.1,
-  "deficit_m2": 156.6,
+  "surface_m2": 515.9,
+  "met_m2": 364.3,
+  "met_pct": 70.6,
+  "deficit_m2": 151.5,
   "deficit_by_kind": {
-   "closer": 78.4,
+   "closer": 76.0,
    "enter": 0.1,
    "explore": 0.0,
    "blocked": 0.3,
-   "beyond": 76.8,
-   "limit": 1.1
+   "beyond": 74.3,
+   "limit": 0.8
   },
-  "deficit_never_seen_close_m2": 142.6,
-  "deficit_seen_close_m2": 14.0,
-  "closer_not_listed_m2": 10.2,
-  "met_pct_flat": 70.6,
+  "deficit_never_seen_close_m2": 138.4,
+  "deficit_seen_close_m2": 13.1,
+  "closer_not_listed_m2": 9.4,
+  "met_pct_flat": 71.1,
   "things_counted": false,
   "by_class": {
    "wall": {
@@ -57,34 +57,34 @@
     "met_pct": 78.2
    },
    "floor": {
-    "m2": 89.6,
-    "met_pct": 39.2
+    "m2": 89.1,
+    "met_pct": 39.4
    },
    "ceiling": {
-    "m2": 123.8,
+    "m2": 114.8,
     "met_pct": 78.1
    },
    "other_flat": {
-    "m2": 16.0,
-    "met_pct": 64.3
+    "m2": 9.4,
+    "met_pct": 80.7
    },
    "edge": {
-    "m2": 31.0,
-    "met_pct": 61.7
+    "m2": 39.2,
+    "met_pct": 66.7
    },
    "top": {
-    "m2": 11.5,
-    "met_pct": 53.0
+    "m2": 10.6,
+    "met_pct": 53.7
    },
    "clutter": {
-    "m2": 69.4,
-    "met_pct": 53.1
+    "m2": 78.3,
+    "met_pct": 51.2
    }
   },
-  "things_m2": 80.9,
-  "things_met_pct": 53.1,
-  "building_m2": 523.8,
-  "building_met_pct": 70.1,
+  "things_m2": 88.9,
+  "things_met_pct": 51.5,
+  "building_m2": 515.9,
+  "building_met_pct": 70.6,
   "hidden": {
    "floor_under_things_m2": 3.0,
    "wall_behind_things_m2": 7.9,
@@ -106,10 +106,10 @@
   "same_frac": 0.4,
   "outside_m2": 41.4,
   "achieved_pct": {
-   "2.5 cm": 25.7,
-   "5 cm": 44.4,
-   "10 cm": 24.2,
-   "20 cm": 5.6
+   "2.5 cm": 25.9,
+   "5 cm": 44.8,
+   "10 cm": 23.8,
+   "20 cm": 5.5
   },
   "floor": {
    "reachable_m2": 104.8,
@@ -136,16 +136,16 @@
    "traj_on_stand": 1.0
   },
   "actions": 7,
-  "actions_gain_m2": 59.4,
-  "actions_gain_pct": 11.34,
+  "actions_gain_m2": 57.8,
+  "actions_gain_pct": 11.2,
   "priority_actions": 5,
-  "priority_gain_m2": 54.4,
-  "priority_gain_pct": 10.39,
+  "priority_gain_m2": 52.9,
+  "priority_gain_pct": 10.25,
   "time_s": {
-   "quality": 0.96,
-   "dense_grid": 3.4,
-   "plan": 1.2,
-   "total": 5.8
+   "quality": 1.04,
+   "dense_grid": 3.5,
+   "plan": 1.3,
+   "total": 6.1
   },
   "recommendations": [
    "Keep within 2.5 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
@@ -160,32 +160,32 @@
     15.7,
     6.1
    ],
-   "gain_m2": 16.3,
-   "roi": 1.935,
-   "n_patches": 592,
+   "gain_m2": 15.5,
+   "roi": 1.845,
+   "n_patches": 569,
    "walk_m": 3.4,
    "target": [
-    15.87,
-    5.94,
-    1.83
+    15.85,
+    5.93,
+    1.8
    ],
    "target_z": [
     0.46,
     3.0
    ],
    "clearance_m": 1.1,
-   "area_m2": 18.6,
-   "gain_pct": 3.11,
+   "area_m2": 17.7,
+   "gain_pct": 3.0,
    "priority": "high",
-   "new_m2": 17.8,
+   "new_m2": 16.9,
    "closer_m2": 0.1,
    "same_m2": 0.8,
    "types": {
     "wall": 12.2,
     "floor": 0.0,
-    "ceiling": 4.7,
-    "other_flat": 0.3,
-    "edge": 1.4
+    "ceiling": 2.9,
+    "other_flat": 1.8,
+    "edge": 0.8
    },
    "id": 1
   },
@@ -195,13 +195,13 @@
     9.7,
     1.9
    ],
-   "gain_m2": 16.0,
-   "roi": 1.663,
-   "n_patches": 613,
+   "gain_m2": 15.8,
+   "roi": 1.643,
+   "n_patches": 606,
    "walk_m": 4.6,
    "target": [
-    10.07,
-    1.42,
+    10.08,
+    1.43,
     2.2
    ],
    "target_z": [
@@ -209,17 +209,17 @@
     3.0
    ],
    "clearance_m": 0.4,
-   "area_m2": 17.8,
-   "gain_pct": 3.05,
+   "area_m2": 17.5,
+   "gain_pct": 3.06,
    "priority": "high",
-   "new_m2": 17.8,
+   "new_m2": 17.5,
    "closer_m2": 0.0,
    "same_m2": 0.0,
    "types": {
     "wall": 9.4,
     "floor": 0.0,
     "ceiling": 7.8,
-    "other_flat": 0.2,
+    "other_flat": 0.0,
     "edge": 0.3
    },
    "id": 2
@@ -228,34 +228,34 @@
    "kind": "closer",
    "xy": [
     10.5,
-    9.9
+    9.7
    ],
-   "gain_m2": 10.8,
-   "roi": 1.299,
-   "n_patches": 404,
-   "walk_m": 3.3,
+   "gain_m2": 10.6,
+   "roi": 1.314,
+   "n_patches": 399,
+   "walk_m": 3.1,
    "target": [
-    10.79,
-    10.7,
-    2.22
+    10.81,
+    10.63,
+    2.21
    ],
    "target_z": [
     0.48,
     3.0
    ],
-   "clearance_m": 0.41,
-   "area_m2": 12.3,
-   "gain_pct": 2.06,
+   "clearance_m": 0.4,
+   "area_m2": 12.1,
+   "gain_pct": 2.05,
    "priority": "high",
-   "new_m2": 11.8,
+   "new_m2": 11.7,
    "closer_m2": 0.0,
    "same_m2": 0.4,
    "types": {
-    "wall": 6.1,
+    "wall": 6.2,
     "floor": 0.0,
     "ceiling": 4.8,
-    "other_flat": 0.5,
-    "edge": 0.9
+    "other_flat": 0.0,
+    "edge": 1.1
    },
    "id": 3
   },
@@ -265,13 +265,13 @@
     7.3,
     9.9
    ],
-   "gain_m2": 7.8,
-   "roi": 0.971,
-   "n_patches": 313,
+   "gain_m2": 7.6,
+   "roi": 0.951,
+   "n_patches": 307,
    "walk_m": 3.0,
    "target": [
-    7.12,
-    10.51,
+    7.13,
+    10.48,
     2.44
    ],
    "target_z": [
@@ -279,18 +279,18 @@
     3.0
    ],
    "clearance_m": 0.3,
-   "area_m2": 9.3,
-   "gain_pct": 1.49,
+   "area_m2": 9.1,
+   "gain_pct": 1.47,
    "priority": "high",
-   "new_m2": 7.9,
+   "new_m2": 7.7,
    "closer_m2": 0.5,
    "same_m2": 0.9,
    "types": {
     "wall": 2.6,
     "floor": 0.0,
     "ceiling": 5.5,
-    "other_flat": 0.2,
-    "edge": 1.0
+    "other_flat": 0.0,
+    "edge": 1.1
    },
    "id": 4
   },
@@ -300,31 +300,31 @@
     7.9,
     2.1
    ],
-   "gain_m2": 3.5,
-   "roi": 0.375,
-   "n_patches": 139,
+   "gain_m2": 3.4,
+   "roi": 0.367,
+   "n_patches": 137,
    "walk_m": 4.3,
    "target": [
-    6.65,
-    0.93,
-    2.08
+    6.66,
+    0.92,
+    2.07
    ],
    "target_z": [
     0.47,
     3.0
    ],
    "clearance_m": 0.4,
-   "area_m2": 3.9,
-   "gain_pct": 0.67,
+   "area_m2": 3.8,
+   "gain_pct": 0.66,
    "priority": "high",
-   "new_m2": 3.9,
+   "new_m2": 3.8,
    "closer_m2": 0.0,
    "same_m2": 0.0,
    "types": {
     "wall": 2.4,
     "floor": 0.0,
     "ceiling": 1.4,
-    "other_flat": 0.1,
+    "other_flat": 0.0,
     "edge": 0.0
    },
    "id": 5
@@ -335,22 +335,22 @@
     2.7,
     1.5
    ],
-   "gain_m2": 2.9,
-   "roi": 0.52,
-   "n_patches": 123,
+   "gain_m2": 2.8,
+   "roi": 0.509,
+   "n_patches": 121,
    "walk_m": 0.5,
    "target": [
-    2.25,
-    0.64,
-    1.72
+    2.23,
+    0.63,
+    1.71
    ],
    "target_z": [
     0.43,
     3.0
    ],
    "clearance_m": 0.81,
-   "area_m2": 3.8,
-   "gain_pct": 0.55,
+   "area_m2": 3.7,
+   "gain_pct": 0.54,
    "priority": "minor",
    "new_m2": 2.3,
    "closer_m2": 0.5,
@@ -371,7 +371,7 @@
     10.1
    ],
    "gain_m2": 2.1,
-   "roi": 0.389,
+   "roi": 0.388,
    "n_patches": 84,
    "walk_m": 0.3,
    "target": [
@@ -385,7 +385,7 @@
    ],
    "clearance_m": 0.4,
    "area_m2": 3.0,
-   "gain_pct": 0.4,
+   "gain_pct": 0.41,
    "priority": "minor",
    "new_m2": 1.6,
    "closer_m2": 0.2,
@@ -394,8 +394,8 @@
     "wall": 1.8,
     "floor": 0.0,
     "ceiling": 1.0,
-    "other_flat": 0.1,
-    "edge": 0.1
+    "other_flat": 0.0,
+    "edge": 0.2
    },
    "id": 7
   }

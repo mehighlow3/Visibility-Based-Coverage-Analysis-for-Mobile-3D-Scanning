@@ -247,61 +247,85 @@ _PAGE = r"""<!doctype html>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#667085;--line:#e3e6ec;--acc:#1f6feb}
 @media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--ink:#eceff4;--mute:#98a2b3;--line:#2a2f3a;--acc:#6ea8ff}}
-*{box-sizing:border-box;min-width:0}html,body{max-width:100vw;overflow-x:hidden}
+*{box-sizing:border-box;min-width:0}html,body{max-width:100vw;overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px;padding:12px 16px 10px}
 header .ttl{flex:1 1 320px}h1{font-size:17px;margin:0 0 2px}.sub{color:var(--mute);font-size:13px}
 .tabs{display:flex;gap:6px;flex:1 1 300px;max-width:420px}
 .tabs button{flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
 .tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
-.mapwrap{position:relative;margin:0 16px;height:62vh;min-height:320px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;touch-action:none;cursor:grab;outline:none;user-select:none;-webkit-user-select:none}
+.mapwrap{position:relative;margin:0 16px;height:62vh;min-height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f7f8fa;touch-action:none;cursor:grab;outline:none;user-select:none;-webkit-user-select:none}
 .mapwrap:focus-visible{box-shadow:0 0 0 2px var(--acc)}.mapwrap.drag{cursor:grabbing}.mapwrap.adding{cursor:crosshair}
 #svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-.ctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
-.ctl button{width:36px;height:36px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#1d2433;font:600 18px/1 system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.18);cursor:pointer;padding:0}
+.ctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.ctl button{width:42px;height:42px;border-radius:10px;border:1px solid #d0d5dd;background:rgba(255,255,255,.94);color:#1d2433;font:600 19px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.16);cursor:pointer;padding:0}
 .ctl button:hover{background:#f2f4f7}
-.scale{position:absolute;left:10px;bottom:10px;font-size:11px;color:#1d2433;background:rgba(255,255,255,.88);padding:2px 6px 3px;border-radius:4px;pointer-events:none}
+.mapleg{position:absolute;left:10px;top:10px;z-index:5;max-width:290px;background:rgba(255,255,255,.93);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #d0d5dd;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12);color:#1d2433;font-size:11.5px;line-height:1.35;overflow:hidden}
+.mapleg .mlhd{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:none;color:#1d2433;font:600 11px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;padding:9px 11px;cursor:pointer}
+.mapleg .mlhd:hover{background:rgba(0,0,0,.04)}
+.mapleg .mlbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;padding:0 10px 8px;border-top:1px solid rgba(0,0,0,.07);padding-top:6px}
+.mapleg.col .mlbody{display:none}
+.mapleg span{display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapleg i{flex:none;display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid rgba(0,0,0,.22)}
+.mapleg .dot{border-radius:50%;border-color:rgba(0,0,0,.18)}.mapleg .ln{height:3px;width:13px;border-radius:2px;border:0}
+.mapleg.qmode .mlbody{grid-template-columns:auto;gap:4px}
+.scale{position:absolute;left:10px;bottom:10px;font-size:11px;color:#1d2433;background:rgba(255,255,255,.9);padding:2px 6px 3px;border-radius:4px;pointer-events:none;z-index:4}
 .scale i{display:block;height:5px;border:1.5px solid #1d2433;border-top:0;margin-top:1px}
-.hint{position:absolute;right:10px;bottom:10px;font-size:11px;color:#475467;background:rgba(255,255,255,.88);padding:3px 7px;border-radius:4px;pointer-events:none}
-@media (pointer:coarse){.hint{display:none}}
-.panel{padding:4px 0 8px}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 16px}
+.hint{position:absolute;right:10px;bottom:10px;font-size:11px;color:#475467;background:rgba(255,255,255,.9);padding:3px 7px;border-radius:4px;pointer-events:none;z-index:4}
+.hint .tch{display:none}
+@media (pointer:coarse),(max-width:899px){.hint .dsk{display:none}.hint .tch{display:inline}}
+.panel{padding:4px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 16px 6px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .tile b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.tile span{font-size:12px;color:var(--mute)}
-.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:4px 16px 2px;background:var(--line)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 12px;padding:2px 16px 8px;font-size:12px;color:var(--mute)}
-.legend i,.lgd i,.mapleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-.mapleg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 16px 4px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--mute)}
-.mapleg b{width:100%;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-bottom:2px}
-.mapleg .dot{border-radius:50%}.mapleg .ln{height:3px;width:14px;vertical-align:3px;border-radius:2px}
-.ctrlrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 16px 0}
-.recs{margin:8px 16px 4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:2px 16px 0;background:var(--line)}
+.bkd{margin:4px 16px 2px;font-size:12px;color:var(--mute)}
+.bkd summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:2px 0;color:var(--mute);font-weight:500}
+.bkd summary::-webkit-details-marker{display:none}
+.bkd summary b{color:var(--acc);font-weight:600;font-size:11.5px}
+.legend{display:flex;flex-wrap:wrap;gap:3px 10px;padding:4px 0 2px;font-size:11.5px;color:var(--mute)}
+.legend i,.lgd i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;border:1px solid rgba(128,128,128,.25)}
+.ctrlrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 16px 0}
+.recs{margin:6px 16px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
 .recs summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .recs ul{margin:6px 0 2px;padding-left:18px;color:var(--mute)}.recs li{margin:4px 0}
 .act.minor{opacity:.78;border-style:dashed}
-h2{font-size:14px;margin:14px 16px 6px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.list{padding:0 16px 16px;display:grid;gap:8px}
-.act{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
+h2{font-size:12.5px;margin:10px 16px 6px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.list{padding:0 16px 12px;display:grid;gap:8px}
+.act{display:grid;grid-template-columns:36px 1fr auto;gap:8px 10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;cursor:pointer}
 .act:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
 .act.sel{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 30%,transparent)}
 .num{width:34px;height:34px;border-radius:17px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
-.act small{color:var(--mute);display:block}.gain{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.whatrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}
+.what{font-weight:600}.walkb{font-size:12.5px;color:var(--mute);font-weight:500;white-space:nowrap}
+.act small{color:var(--mute);display:block}.gain{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:right}
 .gain small{font-weight:400;text-align:right}
+.meta{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;color:var(--mute);margin-top:2px}.meta span{white-space:nowrap}.meta .q{opacity:.78}
 .why{grid-column:1/-1;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}.why b{color:var(--ink)}
 .done{opacity:.55}.done .what{text-decoration:line-through}
-.chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
-.chips button{padding:7px 11px;border-radius:16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.chips{grid-column:1/-1;display:grid;gap:7px;padding-top:4px}
+.chipgrp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.clbl{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);min-width:44px}
+.chips button{min-height:36px;padding:6px 11px;border-radius:18px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
 .chips button.on,.tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips button.ok{border-color:color-mix(in srgb,#1b7a3a 55%,var(--line));color:#1b7a3a;font-weight:600}
+@media (prefers-color-scheme:dark){.chips button.ok{color:#52d17c;border-color:color-mix(in srgb,#52d17c 45%,var(--line))}}
+.chips button.ok.on{background:#1b7a3a;border-color:#1b7a3a;color:#fff}
 .act small.tag{color:var(--acc);font-weight:600}
-.tools{display:flex;gap:8px;padding:10px 16px 0}.tools button{flex:1;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
-.note{padding:6px 16px 0;color:var(--mute);font-size:12px}
-.foot{padding:0 16px 20px;color:var(--mute);font-size:12px}
+.toolfoot{position:sticky;bottom:0;z-index:12;background:var(--bg);border-top:1px solid var(--line);padding:8px 16px 10px}
+.tools{display:flex;gap:8px}.tools button{flex:1;min-height:40px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.tools button.haslbl{border-color:var(--acc);color:var(--acc);font-weight:600}
+.pillbtn{min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--acc);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pillbtn:hover{border-color:var(--acc)}
+.note{padding:4px 0 0;color:var(--mute);font-size:11.5px}
+.note:empty{display:none}
+.foot{padding:0 16px 16px;color:var(--mute);font-size:12px}
 .box{margin:10px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .box h3{margin:0 0 6px;font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.big b{font-size:30px;font-variant-numeric:tabular-nums}
 .mut{color:var(--mute);font-size:13px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
-.seg button{border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);padding:5px 13px;font:inherit;cursor:pointer}
+.seg button{min-height:36px;border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}
 .seg button:last-child{border-right:0}.seg button.on{background:var(--acc);color:#fff}
 .tolrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px}
 .tolx{display:flex;gap:10px;align-items:center;margin-top:8px}
@@ -325,11 +349,16 @@ h2{font-size:14px;margin:14px 16px 6px;color:var(--mute);font-weight:600;text-tr
 .lgd{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);margin-top:8px}
 .linkbtn{border:0;background:none;color:var(--acc);font:inherit;cursor:pointer;padding:0;text-decoration:underline}
 details{margin:10px 16px 20px;font-size:13px;color:var(--mute)}summary{cursor:pointer;color:var(--ink);font-weight:600}details p{margin:6px 0}
+@media (max-width:899px){
+ .mapwrap{position:sticky;top:0;z-index:20;height:42vh;min-height:240px;margin:0;border-radius:0;border-left:0;border-right:0}
+ .mapleg{max-width:calc(100% - 68px)}
+ .act{scroll-margin-top:44vh}
+}
 @media (min-width:900px){
  body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
  .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:minmax(0,1fr)}
  .mapwrap{height:auto;min-height:0;margin:0 0 16px 16px}
- .panel{overflow-y:auto;padding:0 0 8px}
+ .panel{overflow-y:auto;padding:0}
 }
 </style></head><body>
 <header><div class="ttl"><h1>__TITLE__</h1><div class="sub" id="sub"></div></div>
@@ -340,28 +369,28 @@ details{margin:10px 16px 20px;font-size:13px;color:var(--mute)}summary{cursor:po
 <image id="img0" href="data:image/png;base64,__FLOOR__"/>
 <g id="qg" style="display:none"><image id="imgb" href="data:image/png;base64,__BASE__"/><image id="imgq"/></g>
 <path id="walk" d="__PATH__" fill="none" stroke="#1b7a3a" stroke-width="2" opacity=".75" vector-effect="non-scaling-stroke"/>
-<g id="hl" style="pointer-events:none"></g><g id="marks"></g></svg>
+<g id="hl" style="pointer-events:none"></g><g id="leaders" style="pointer-events:none"></g><g id="marks"></g></svg>
+<div class="mapleg" id="mapleg"><button type="button" class="mlhd" id="mltog" aria-expanded="true"><span>Legend</span><span id="mlarr">▾</span></button><div class="mlbody" id="mlbody"></div></div>
 <div class="ctl"><button id="zi" title="Zoom in (+)" aria-label="Zoom in">+</button><button id="zo" title="Zoom out (−)" aria-label="Zoom out">−</button><button id="zf" title="Whole map (0)" aria-label="Whole map">⤢</button></div>
 <div class="scale" id="scale"></div>
-<div class="hint">drag to move · scroll to zoom · arrows, + − 0</div>
+<div class="hint"><span class="dsk">drag to move · scroll to zoom · arrows, + − 0</span><span class="tch">drag to pan · pinch to zoom</span></div>
 </div>
 <div class="panel" id="panel">
 <div id="pP">
 <div class="tiles" id="tiles"></div>
-<div class="bar" id="bar"></div><div class="legend" id="legend"></div>
-<div class="mapleg" id="mapleg"></div>
-<details class="recs" id="recs"></details>
-<div class="tools"><button id="add">+ Add a place the list missed</button><button id="save">Save labels</button></div>
-<div class="note" id="saved"></div>
-<div class="ctrlrow"><span class="seg" id="sortbar"><button data-sort="roi" class="on">Best ROI</button><button data-sort="gain">Largest m²</button></span><button id="tminor" class="linkbtn" style="font-size:13px"></button></div>
+<div class="bar" id="bar"></div>
+<details class="bkd" id="bkd"><summary id="bkdsum"></summary><div class="legend" id="legend"></div></details>
+<div class="ctrlrow"><span class="seg" id="sortbar"><button data-sort="roi" class="on">Best ROI</button><button data-sort="gain">Largest m²</button></span><button id="tminor" class="pillbtn"></button></div>
 <h2 id="listhd">Priority places to go</h2><div class="list" id="list"></div>
+<details class="recs" id="recs"></details>
 <div class="foot" id="foot"></div>
+<div class="toolfoot"><div class="tools"><button id="add">+ Add a place</button><button id="save">Save labels</button></div><div class="note" id="saved"></div></div>
 </div>
 <div id="pQ" style="display:none"></div>
 </div></div>
 <script>
 const D=__DATA__, s=D.s, QA=D.qa, NS='http://www.w3.org/2000/svg';
-const $=id=>document.getElementById(id), svg=$('svg'), wrap=$('map'), marks=$('marks'), hl=$('hl'), list=$('list');
+const $=id=>document.getElementById(id), svg=$('svg'), wrap=$('map'), marks=$('marks'), leaders=$('leaders'), hl=$('hl'), list=$('list');
 const fmt=v=>v>=100?Math.round(v).toLocaleString('en'):v.toFixed(1);
 for(const i of ['img0','imgb','imgq']){const e=$(i);e.setAttribute('width',D.W);e.setAttribute('height',D.H);e.setAttribute('preserveAspectRatio','none');e.style.imageRendering='pixelated';}
 const ms=(s.sensor&&s.sensor.min_space)||{r_min_m:s.r_min_m||0.5,min_one_wall_width_m:0.75,min_both_walls_width_m:1.0};
@@ -387,13 +416,48 @@ function zoomTarget(px,py,f){const c=cur(),k2=clampK(c.k/f),ux=vb.x+px*c.k,uy=vb
 const zoomAt=(px,py,f)=>{const t=zoomTarget(px,py,f); setView(t.cx,t.cy,t.k);};
 const local=e=>{const r=wrap.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top];};
 function onView(k){
- for(const g of marks.children) if(g.dataset&&g.dataset.x) g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${k})`);
+ const pins=[];
+ for(const g of marks.children) if(g.dataset&&g.dataset.x){
+  const x=+g.dataset.x, y=+g.dataset.y, r=+(g.dataset.r||13), fix=g.dataset.sel==='1';
+  pins.push({g,x,y,sx:x/k,sy:y/k,ox:x/k,oy:y/k,r,fix,col:g.dataset.col||'#333'});
+ }
+ // Soft screen-space repulsion so nearby markers never bury each other at overview zoom;
+ // disappears smoothly to 0 px offset as you zoom in.
+ for(let it=0;it<7;it++){
+  for(let i=0;i<pins.length;i++){
+   for(let j=i+1;j<pins.length;j++){
+    const a=pins[i], b=pins[j], minD=a.r+b.r+3;
+    let dx=b.sx-a.sx, dy=b.sy-a.sy, d=Math.hypot(dx,dy);
+    if(d<minD){
+     if(d<0.01){const ang=(i*2.399+j*1.1); dx=Math.cos(ang); dy=Math.sin(ang); d=1;}
+     const push=(minD-d)*0.55, ux=dx/d, uy=dy/d;
+     const wa=a.fix?0:(b.fix?1:0.5), wb=b.fix?0:(a.fix?1:0.5);
+     a.sx-=ux*push*wa; a.sy-=uy*push*wa; b.sx+=ux*push*wb; b.sy+=uy*push*wb;
+    }
+   }
+  }
+  for(const p of pins){
+   if(p.fix){p.sx=p.ox; p.sy=p.oy; continue;}
+   const ddx=p.sx-p.ox, ddy=p.sy-p.oy, dd=Math.hypot(ddx,ddy);
+   if(dd>28){p.sx=p.ox+ddx*28/dd; p.sy=p.oy+ddy*28/dd;}
+  }
+ }
+ let lhtml='';
+ for(const p of pins){
+  const wx=p.sx*k, wy=p.sy*k, dd=Math.hypot(p.sx-p.ox,p.sy-p.oy);
+  p.g.setAttribute('transform',`translate(${wx} ${wy}) scale(${k})`);
+  if(dd>3){
+   lhtml+=`<line x1="${p.x}" y1="${p.y}" x2="${wx}" y2="${wy}" stroke="${p.col}" stroke-width="1.5" opacity=".7" vector-effect="non-scaling-stroke"/>`+
+    `<circle cx="${p.x}" cy="${p.y}" r="${2.6*k}" fill="${p.col}" stroke="#fff" stroke-width="${1.2*k}"/>`;
+  }
+ }
+ leaders.innerHTML=lhtml;
  const mpp=k/D.upm, want=110*mpp, nice=[0.5,1,2,5,10,20,50,100,200].filter(v=>v<=want).pop()||0.5;
  $('scale').innerHTML=`${nice} m<i style="width:${Math.round(nice/mpp)}px"></i>`;}
 const pts=new Map(); let drag=null, moved=false, pinch=null, hover=false;
 wrap.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button!==0) return;
- if(e.target.closest('.ctl')) return;
+ if(e.target.closest('.ctl,.mapleg')) return;
  cancelAnimationFrame(anim); pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pts.size===1){drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y,id:e.pointerId}; moved=false;}
  else if(pts.size===2){const [a,b]=[...pts.values()]; pinch={d:Math.hypot(a.x-b.x,a.y-b.y),m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}; moved=true;
@@ -411,7 +475,7 @@ wrap.addEventListener('pointerup',up); wrap.addEventListener('pointercancel',up)
 wrap.addEventListener('click',e=>{if(moved){e.stopPropagation(); e.preventDefault(); moved=false;}},true);
 wrap.addEventListener('wheel',e=>{e.preventDefault(); cancelAnimationFrame(anim); const [x,y]=local(e), dy=e.deltaMode===1?e.deltaY*33:e.deltaMode===2?e.deltaY*400:e.deltaY;
  zoomAt(x,y,Math.exp(-Math.max(-300,Math.min(300,dy))*0.0022));},{passive:false});
-wrap.addEventListener('dblclick',e=>{if(e.target.closest('.ctl,#marks')) return; const [x,y]=local(e); animTo(zoomTarget(x,y,e.shiftKey?0.5:2),250);});
+wrap.addEventListener('dblclick',e=>{if(e.target.closest('.ctl,.mapleg,#marks')) return; const [x,y]=local(e); animTo(zoomTarget(x,y,e.shiftKey?0.5:2),250);});
 wrap.addEventListener('mouseenter',()=>hover=true); wrap.addEventListener('mouseleave',()=>hover=false);
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey) return;
@@ -436,18 +500,29 @@ const parts=[['met',s.met_m2,'#2e9e5b','meets requirement'],['closer',k.closer,D
  ['explore',k.explore,D.col.explore,'not seen yet'],['blocked',k.blocked,D.col.blocked,'view blocked'],['beyond',k.beyond,D.col.beyond,'out of reach'],
  ['limit',k.limit,'#b9a26a','seen from within '+(s.range_m/2).toFixed(1)+' m, still gappy']];
 $('bar').innerHTML=parts.map(p=>`<div style="flex:${p[1]};background:${p[2]}"></div>`).join('');
+$('bkdsum').innerHTML=`<span>${fmt(s.met_m2)} m² met · ${fmt(s.deficit_m2)} m² failing</span><b>Breakdown ▾</b>`;
 $('legend').innerHTML=parts.map(p=>`<span><i style="background:${p[2]}"></i>${p[3]} ${fmt(p[1])} m²</span>`).join('');
-$('mapleg').innerHTML=`<b>Map legend</b>`+
+const LEG_PLAN=
  `<span><i style="background:#a8ccec"></i>Walkable floor</span>`+
  `<span><i style="background:#ffd6be"></i>Unvisited floor</span>`+
  `<span><i style="background:#d6e8ec"></i>Window / no floor</span>`+
- `<span><i style="background:#deceb2"></i>Furniture / obstacles</span>`+
+ `<span><i style="background:#deceb2"></i>Furniture</span>`+
  `<span><i style="background:#323237"></i>Walls / blocked</span>`+
  `<span><i style="background:#e2e2e8"></i>Unobserved</span>`+
  `<span><i class="ln" style="background:#1b7a3a"></i>Your walk</span>`+
  `<span><i class="dot" style="background:${D.col.closer}"></i>Stand here</span>`+
  `<span><i class="dot" style="background:${D.col.enter}"></i>Enter space</span>`+
  `<span><i class="dot" style="background:${D.col.explore}"></i>Go &amp; look</span>`;
+const LEG_QUAL=QA.lab.map((l,i)=>`<span><i style="background:${QA.lcol[i]}"></i>${l}</span>`).join('');
+let legOpen=window.innerWidth>=768;
+function renderLeg(){
+ $('mapleg').classList.toggle('col',!legOpen);
+ $('mapleg').classList.toggle('qmode',tab===1);
+ $('mltog').setAttribute('aria-expanded',String(legOpen));
+ $('mlarr').textContent=legOpen?'▾':'▸';
+ $('mlbody').innerHTML=tab===1?LEG_QUAL:LEG_PLAN;
+}
+$('mltog').onclick=e=>{e.stopPropagation(); legOpen=!legOpen; renderLeg();};
 const recs=s.recommendations||[];
 if(recs.length) $('recs').innerHTML=`<summary>General scanning recommendations (${recs.length})</summary><ul>`+recs.map(r=>`<li>${r}</li>`).join('')+`</ul>`;
 else $('recs').style.display='none';
@@ -461,6 +536,8 @@ for(const id of Object.keys(st.labels)){const a=D.items.concat(st.added).find(i=
  if(!a||Math.hypot(a.w[0]-l.xy[0],a.w[1]-l.xy[1])>0.5) delete st.labels[id];}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const all=()=>D.items.concat(st.added), lab=a=>(st.labels[a.id]||{l:[]}).l, off=a=>lab(a).some(k=>k!=='missed');
+const isDone=a=>lab(a).includes('done');
+const isExcl=a=>lab(a).some(k=>k!=='missed'&&k!=='done');
 const isMinor=a=>a.prio==='minor';
 let showMinor=false, sortMode='roi';
 function tog(a,k){const e=st.labels[a.id]||(st.labels[a.id]={xy:a.w,l:[]}), i=e.l.indexOf(k); i<0?e.l.push(k):e.l.splice(i,1);
@@ -481,11 +558,19 @@ function draw(){
  const vis=visibleItems(), actVis=vis.filter(a=>!off(a));
  const nMinor=all().filter(a=>isMinor(a)).length;
  const nPrioOpen=all().filter(a=>!isMinor(a)&&!off(a)).length;
+ const exclArea=all().filter(a=>isExcl(a)&&a.area!=null).reduce((u,a)=>u+a.area,0);
+ const doneGain=all().filter(a=>isDone(a)&&!isExcl(a)&&a.gain!=null).reduce((u,a)=>u+a.gain,0);
+ const effTot=Math.max(s.surface_m2-exclArea, s.met_m2, 1e-6);
+ const curMet=Math.min(effTot, s.met_m2+doneGain);
+ const curPct=100*curMet/effTot;
  const visGain=actVis.reduce((u,a)=>u+(a.gain||0),0);
- const visPct=s.surface_m2>0?100*visGain/s.surface_m2:0;
- const projPct=Math.min(100,s.met_pct+visPct);
+ const visPct=effTot>0?100*visGain/effTot:0;
+ const projPct=Math.min(100,curPct+visPct);
+ const t1Sub=exclArea>0||doneGain>0
+  ?`of ${fmt(effTot)} m² in-scope`+(exclArea>0?` (${fmt(exclArea)} m² excluded)`:'')+(doneGain>0?` (+${fmt(doneGain)} m² rescanned)`:'')
+  :`of ${fmt(s.surface_m2)} m² ${s.things_counted?'surface':'building surface'} meets it`;
  $('tiles').innerHTML=
-  `<div class="tile"><b>${s.met_pct.toFixed(1)}%</b><span>of ${fmt(s.surface_m2)} m² ${s.things_counted?'surface':'building surface'} meets it</span></div>`+
+  `<div class="tile"><b>${curPct.toFixed(1)}%</b><span>${t1Sub}</span></div>`+
   `<div class="tile"><b>+${visPct.toFixed(1)}%</b><span>→ ${projPct.toFixed(1)}% (+${fmt(visGain)} m² expected)</span></div>`+
   `<div class="tile"><b id="ntogo">${actVis.length}</b><span>${showMinor?'total places':`priority (${nMinor} minor hidden)`}</span></div>`;
  $('tminor').style.display=nMinor?'':'none';
@@ -499,24 +584,26 @@ function draw(){
  for(const a of vis) if(a.tx!=null&&sel!==a.id){const l=document.createElementNS(NS,'line');
   for(const [n,v] of [['x1',a.x],['y1',a.y],['x2',a.tx],['y2',a.ty],['stroke',D.col[a.kind]],['stroke-width',isMinor(a)?1.5:2.5],['stroke-dasharray','6 5'],['vector-effect','non-scaling-stroke'],['opacity',off(a)?.25:isMinor(a)?.5:.9]]) l.setAttribute(n,v);
   l.style.pointerEvents='none'; marks.appendChild(l);}
- const order=vis.slice().sort((a,b)=>(a.id===sel)-(b.id===sel));
+ const order=vis.slice().reverse().sort((a,b)=>(a.id===sel)-(b.id===sel));
  for(const a of order){
-  const c=D.col[a.kind], g=document.createElementNS(NS,'g'), r=sel===a.id?17:(isMinor(a)?10:13); g.dataset.x=a.x; g.dataset.y=a.y; g.style.cursor='pointer';
+  const c=D.col[a.kind], g=document.createElementNS(NS,'g'), r=sel===a.id?17:(isMinor(a)?10:13);
+  g.dataset.x=a.x; g.dataset.y=a.y; g.dataset.r=r; g.dataset.col=c; g.dataset.sel=sel===a.id?'1':'0'; g.style.cursor='pointer';
   g.innerHTML=`<circle r="${r}" fill="${c}" stroke="#fff" stroke-width="${isMinor(a)?1.8:2.5}" opacity="${off(a)?.35:isMinor(a)?.75:1}"/>`+
    `<text y="4" text-anchor="middle" font-size="${isMinor(a)?9:(String(a.id).length>2?10:12)}" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">${a.id}</text>`;
   const t=document.createElementNS(NS,'title'); t.textContent=`${a.id}: ${a.opening?'Opening not walked into':D.text[a.kind]}${a.gain!=null?', +'+fmt(a.gain)+' m² (+'+a.gain_pct.toFixed(2)+'%)':''}`; g.appendChild(t);
   g.addEventListener('click',e=>{e.stopPropagation(); pick(a.id,true);}); marks.appendChild(g);}
  for(const a of vis){
   const c=D.col[a.kind], L=lab(a), el=document.createElement('div'); el.className='act'+(sel===a.id?' sel':'')+(off(a)?' done':'')+(isMinor(a)?' minor':''); el.id='a'+a.id;
-  let what=D.text[a.kind], more=[];
+  let what=D.text[a.kind], more=[], quiet=[];
   if(a.opening){what='Opening not walked into'; more.push(`${a.opening} m wide, ${fmt(a.beyond)} m² unseen behind`);}
-  if(isMinor(a)) more.push('minor touch-up');
+  if(isMinor(a)) quiet.push('minor');
   if(a.types&&a.types.length) more.push('mostly '+a.types.slice(0,2).map(t=>t[0]).join(' and '));
-  if(a.z){const lo=a.z[0]-a.floor, hi=a.z[1]-a.floor; more.push(`${Math.max(0,lo).toFixed(1)}–${hi.toFixed(1)} m above floor`);}
-  if(a.walk!=null) more.push(`${a.walk} m walk`);
-  if(a.clr!=null) more.push(`${a.clr.toFixed(2)} m clearance`);
-  if(a.roi!=null) more.push(`ROI ${a.roi.toFixed(2)}`);
-  el.innerHTML=`<div class="num" style="background:${c}">${a.id}</div><div><span class="what">${what}</span><small>${more.join(' · ')}</small>`+
+  if(a.z){const lo=a.z[0]-a.floor, hi=a.z[1]-a.floor; more.push(`${Math.max(0,lo).toFixed(1)}–${hi.toFixed(1)} m high`);}
+  if(a.clr!=null) quiet.push(`${a.clr.toFixed(2)} m clr`);
+  if(a.roi!=null) quiet.push(`ROI ${a.roi.toFixed(2)}`);
+  const walkHtml=a.walk!=null?`<span class="walkb">· ${a.walk} m walk</span>`:'';
+  el.innerHTML=`<div class="num" style="background:${c}">${a.id}</div><div><div class="whatrow"><span class="what">${what}</span>${walkHtml}</div>`+
+   `<div class="meta">${more.map(x=>`<span>${x}</span>`).join('')}${quiet.map(x=>`<span class="q">${x}</span>`).join('')}</div>`+
    (L.length?`<small class="tag">${L.map(k=>LABN[k]).join(' · ')}</small>`:'')+`</div>`+
    `<div class="gain">${a.gain!=null?'+'+fmt(a.gain)+' m²<small>+'+a.gain_pct.toFixed(2)+'%</small>':''}</div>`;
   el.onclick=()=>pick(a.id,false);
@@ -527,12 +614,19 @@ function draw(){
     (a.same>0?`; ${fmt(a.same)} m² was already seen from as close, so a second pass counts for about a third`:'')+`.`+
     `<br>${a.types.map(t=>`${t[0]} ${fmt(t[1])}`).join(' · ')} m²`;
    el.appendChild(d);}
-  if(sel===a.id){const row=document.createElement('div'); row.className='chips';
-   const chip=(txt,on,f)=>{const b=document.createElement('button'); b.textContent=txt; if(on) b.className='on'; b.onclick=e=>{e.stopPropagation(); f();}; row.appendChild(b);};
-   for(const [k,txt] of LAB) if(!(a.kind==='added'&&k==='wrong')) chip(txt,L.includes(k),()=>tog(a,k));
-   if(a.kind==='added') chip('Remove',false,()=>{st.added=st.added.filter(i=>i.id!==a.id); delete st.labels[a.id]; sel=null; keep(); draw();});
-   el.appendChild(row);}
+  if(sel===a.id){const box=document.createElement('div'); box.className='chips';
+   const mkRow=(lbl)=>{const r=document.createElement('div'); r.className='chipgrp'; r.innerHTML=`<span class="clbl">${lbl}</span>`; box.appendChild(r); return r;};
+   const chip=(row,txt,on,f,cls='')=>{const b=document.createElement('button'); b.textContent=txt; if(cls) b.classList.add(cls); if(on) b.classList.add('on'); b.onclick=e=>{e.stopPropagation(); f();}; row.appendChild(b);};
+   const r1=mkRow('Status'), r2=mkRow('Skip');
+   chip(r1,'✓ Rescanned',L.includes('done'),()=>tog(a,'done'),'ok');
+   chip(r1,'Missed',L.includes('missed'),()=>tog(a,'missed'));
+   for(const [k,txt] of LAB) if(k!=='done'&&k!=='missed'&&!(a.kind==='added'&&k==='wrong')) chip(r2,txt,L.includes(k),()=>tog(a,k));
+   if(a.kind==='added') chip(r2,'Remove',false,()=>{st.added=st.added.filter(i=>i.id!==a.id); delete st.labels[a.id]; sel=null; keep(); draw();});
+   el.appendChild(box);}
   list.appendChild(el);}
+ const nLbl=Object.keys(st.labels).length;
+ $('save').textContent=nLbl?`Save labels (${nLbl})`:'Save labels';
+ $('save').classList.toggle('haslbl',nLbl>0);
  onView(cur().k);}
 $('tminor').onclick=()=>{showMinor=!showMinor; draw();};
 $('sortbar').onclick=e=>{const b=e.target.closest('[data-sort]'); if(b){sortMode=b.dataset.sort; draw();}};
@@ -541,7 +635,7 @@ function pick(id,fromMap){sel=sel===id?null:id; draw(); if(sel==null) return;
  if(fromMap) $('a'+id).scrollIntoView({behavior:'smooth',block:'nearest'});
  else animTo({cx:a.x,cy:a.y,k:Math.min(cur().k,2.6*D.rpx/Math.min(CW(),CH()))});}
 const addb=$('add'); let adding=false;
-const setadd=v=>{adding=v; addb.className=v?'on':''; wrap.classList.toggle('adding',v); addb.textContent=v?'Now tap the map where it is (Esc: cancel)':'+ Add a place the list missed';};
+const setadd=v=>{adding=v; addb.className=v?'on':''; wrap.classList.toggle('adding',v); addb.textContent=v?'Tap the map (Esc: cancel)':'+ Add a place';};
 addb.onclick=()=>setadd(!adding);
 svg.addEventListener('click',e=>{ if(!adding||e.target.closest('#marks')) return;
  const [lx,ly]=local(e), kk=cur().k, x=vb.x+lx*kk, y=vb.y+ly*kk;
@@ -598,7 +692,6 @@ function buildQ(){
  `<div class="box"><h3>What was scanned, and how well</h3>`+
  `<div class="cr hd"><span>count</span><span>surface</span><span class="v">m²</span><span class="v">meets</span><span>map</span></div>${rows}`+
  `<div class="cr tot"><span></span><span class="n">Counted</span><span class="v" id="m-tot"></span><span class="v" id="p-tot"></span><span></span></div>`+
- `<div class="lgd">finest spacing without gaps: ${lvl}</div>`+
  `<div class="mut" style="margin-top:6px">The map shows the worst patch at each spot among the surfaces switched on. Floor and ceiling lie on top of each other; show one at a time.</div></div>`+
  `<div class="box"><h3>Why the building fails (tool's setting)</h3><div class="mut">`+
  `${fmt(s.deficit_m2)} m² fails: ${fmt(s.deficit_never_seen_close_m2)} m² was never seen from within ${s.range_m} m, ${fmt(s.deficit_seen_close_m2)} m² was and fails all the same.<br>`+
@@ -609,7 +702,7 @@ function buildQ(){
  `<div class="note" id="qnote">The switches change this tab only. The places on "Where to go" use the tool's setting: ${s.things_counted?'everything inside':'building only'}, ${tolLbl}.</div>`+
  `<details><summary>How surfaces are sorted</summary>`+
  `<p>Every ${gCm} cm patch gets a plane from its points and its neighbours, its signed normal, its height above the local floor, and its neighbours' classes.</p>`+
- `<p><b>Walls</b>: flat and vertical (a cupboard front counts as wall). <b>Floor</b>: flat, upward-facing, within 0.3 m of local floor. <b>Ceiling</b>: flat, downward-facing, above sensor height (works for low and tall ceilings). <b>Tilted</b>: flat, neither. <b>Edges and corners</b>: not flat, next to two building surfaces.</p>`+
+ `<p><b>Walls</b>: flat and vertical (a cupboard front counts as wall). <b>Floor</b>: flat, upward-facing, within 0.3 m of local floor. <b>Ceiling</b>: flat, downward-facing, above sensor height (works for low and tall ceilings). <b>Tilted</b>: coherent indoor tilted sheets (≥ 1 m², e.g. sloped ceilings or ramps; corner seams become edges and scattered tilted scraps become clutter). <b>Edges and corners</b>: wall–floor, wall–ceiling, or wall–wall junctions.</p>`+
  `<p><b>Table tops and shelves</b>: flat horizontal surfaces at mid-height. <b>Clutter</b>: not flat and not an edge (chairs, plants, cables, lamps).</p>`+
  `<p><b>Outside</b>: failing surface only viewable from outdoor/window space (no floor or no overhead ceiling on indoor scans).</p>`+
  `<p>A patch meets ${sCm} cm when at most the chosen fraction of its ${nCells} ${sCm} cm cells has no point. The same rule decides the finer and coarser levels in the legend.</p></details>`;
@@ -625,11 +718,11 @@ function statsQ(){
   $('b-'+r.key).innerHTML=lv.map((v,i)=>`<div style="flex:${v};background:${QA.lcol[i]}" title="${QA.lab[i]}: ${fmt(v)} m²"></div>`).join('');
   $('r-'+r.key).classList.toggle('off',!V.count[r.key]); if(V.count[r.key]){A+=r.m2; M+=met;}}
  $('m-tot').textContent=fmt(A); $('p-tot').textContent=A>0?Math.round(100*M/A)+'%':'–';
- $('qpct').textContent=A>0?(100*M/A).toFixed(1)+' %':'–';
+ $('qpct').textContent=A>0?(100*M/A).toFixed(1)+'%':'–';
  $('qof').textContent=`of ${fmt(A)} m² counted surface meets ${s.s_req_m*100} cm`;
  const same=V.tol===DEF.tol&&QA.rows.every(r=>V.count[r.key]===DEF.count[r.key]);
  $('qtool').innerHTML=same?`The tool's setting: ${s.things_counted?'everything inside':'building only'}, ${tolLbl}.`:
-  `The tool's setting gives ${(+s.met_pct).toFixed(1)} %. <button class="linkbtn" id="qreset">Back to it</button>`;
+  `The tool's setting gives ${(+s.met_pct).toFixed(1)}%. <button class="linkbtn" id="qreset">Back to it</button>`;
  for(const b of $('tol').children) b.className=+b.dataset.t===t?'on':'';
  const E=[5,14,2].slice(0,t), cm=sCm, tt=QA.tool_tol;
  $('tolgrid').innerHTML=[...Array(16).keys()].map(i=>`<i class="${E.includes(i)?'e':''}"></i>`).join('');
@@ -659,11 +752,12 @@ function renderQ(){ statsQ(); if(!QL) return;
 function setTab(i){tab=i; keepV();
  $('t0').className=i?'':'on'; $('t1').className=i?'on':'';
  $('img0').style.display=i?'none':''; $('qg').style.display=i?'':'none';
- marks.style.display=i?'none':''; hl.style.display=i?'none':'';
+ marks.style.display=i?'none':''; leaders.style.display=i?'none':''; hl.style.display=i?'none':'';
  $('pP').style.display=i?'none':''; $('pQ').style.display=i?'':'none';
  $('walk').style.display=(i&&!V.walk)?'none':'';
  $('walk').setAttribute('stroke',i?'#1d2433':'#1b7a3a'); $('walk').setAttribute('opacity',i?.55:.75);
  const pn=$('panel'); if(pn.scrollHeight>pn.clientHeight) pn.scrollTop=0;
+ renderLeg();
  if(adding) setadd(false); if(i) ensureQ();}
 $('t0').onclick=()=>setTab(0); $('t1').onclick=()=>setTab(1);
 buildQ(); draw(); reflow(); setTab(tab);

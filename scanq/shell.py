@@ -21,6 +21,8 @@ What the rules cannot tell: a cupboard front from a wall (both flat and vertical
 window sill, a step or a ceiling lower than 2.2 m from a table top (all flat and
 horizontal at mid height), a wall whose upper part was not scanned from a low thing.
 """
+from collections import deque
+
 import numpy as np
 from scipy import ndimage
 
@@ -28,6 +30,10 @@ WALL, FLOOR, CEILING, OTHER_FLAT, EDGE, TOP, CLUTTER = range(7)
 CLASS_NAMES = ("wall", "floor", "ceiling", "other_flat", "edge", "top", "clutter")
 N_BUILDING = 5                      # classes below this are building
 EDGE_MIN = 2                        # neighbours of each of the two surfaces
+WALL_NZ = 0.35                      # |nz| < 0.35 (~20.5 deg from vertical) -> wall
+HORIZ_NZ = 0.90                     # |nz| > 0.90 (~25.8 deg from horizontal) -> floor/ceiling/top
+TILT_MIN_AREA = 1.0                 # m^2: minimum normal-coherent sheet area for a real tilted building surface
+TILT_COS = 0.90                     # normal dot-product threshold (~25.8 deg) for coherent tilted sheet growth
 OFFS26 = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)]
 THING_TOP_M = 2.0                   # a thing ends below this height; what goes on above is a wall
 WALL_SPAN = (2.0, 3.2)              # m above the floor: a column occupied over this span is a wall
@@ -56,9 +62,13 @@ class Lookup:
 
 
 def classify(Q, floor_z, sensor_h=1.55, F=None):
-    """Class per patch using signed normal orientation and adaptive/local floor height.
-    Signed normal_z distinguishes ceilings (facing down, nz < -0.8, above sensor) from
-    table tops / shelves (facing up, nz > 0.8) even in low-ceiling rooms (< 2.2 m)."""
+    """Class per patch using signed normal orientation, adaptive/local floor height, and
+    normal-coherent sheet filtering for tilted architectural surfaces.
+    Signed normal_z distinguishes ceilings (facing down, nz < -HORIZ_NZ, above sensor) from
+    table tops / shelves (facing up, nz > HORIZ_NZ) even in low-ceiling rooms (< 2.2 m).
+    Tilted flat candidates (WALL_NZ <= |nz| <= HORIZ_NZ) are kept as OTHER_FLAT only when
+    they form a real normal-coherent indoor sheet (>= TILT_MIN_AREA); 90-deg wall-floor/ceiling
+    corner seams become EDGE and isolated/furniture fragments become CLUTTER."""
     nz_s = Q["normal"][:, 2]
     nz = np.abs(nz_s)
     if F is not None and F.get("floor_z_xy") is not None:
@@ -72,24 +82,27 @@ def classify(Q, floor_z, sensor_h=1.55, F=None):
     flat = Q["planar"]
     ceil_min_h = max(1.60, float(sensor_h) + 0.12)
     c = np.full(len(nz), OTHER_FLAT, np.int8)
-    c[nz < 0.35] = WALL
-    c[(nz_s > 0.8) & (h < 0.30)] = FLOOR
-    c[(nz_s < -0.8) & (h >= ceil_min_h)] = CEILING
+    c[nz < WALL_NZ] = WALL
+    c[(nz_s > HORIZ_NZ) & (h < 0.30)] = FLOOR
+    c[(nz_s < -HORIZ_NZ) & (h >= ceil_min_h)] = CEILING
     # Horizontal mid-height surfaces (table tops, seats, shelves, desk undersides)
-    horiz = nz > 0.8
+    horiz = nz > HORIZ_NZ
     c[horiz & (c != FLOOR) & (c != CEILING)] = TOP
     c[~flat] = CLUTTER
-    # edges: a not-flat patch with at least EDGE_MIN neighbours of each of two building surfaces
+    # Neighbour class counts (used both for edges and for filtering false tilted planes)
     look = Lookup(Q["ijk"])
     N = len(c)
     n_floor = np.zeros(N); n_ceil = np.zeros(N); n_wall = np.zeros(N)
+    n_thing = np.zeros(N); n_tot = np.zeros(N)
     S = np.zeros((N, 2, 2))                 # scatter of the horizontal normals of wall neighbours
     hn = Q["normal"][:, :2] / np.maximum(np.linalg.norm(Q["normal"][:, :2], axis=1), 1e-9)[:, None]
     for d in OFFS26:
         r = look(Q["ijk"] + np.array(d))
         ok = r >= 0
         t = np.where(ok, c[np.maximum(r, 0)], -1)
+        n_tot += ok
         n_floor += t == FLOOR; n_ceil += t == CEILING
+        n_thing += (t == TOP) | (t == CLUTTER)
         w = t == WALL
         n_wall += w
         v = np.where(w[:, None], hn[np.maximum(r, 0)], 0.0)
@@ -97,6 +110,61 @@ def classify(Q, floor_z, sensor_h=1.55, F=None):
     two_walls = np.linalg.eigvalsh(S)[:, 0] >= EDGE_MIN          # two wall directions, each >= EDGE_MIN strong
     edge = ((n_wall >= EDGE_MIN) & ((n_floor >= EDGE_MIN) | (n_ceil >= EDGE_MIN))) | two_walls
     c[~flat & edge] = EDGE
+
+    # Filter OTHER_FLAT: keep only real normal-coherent indoor tilted sheets (e.g. sloped soffits,
+    # pitched ceilings, ramps). Corner-averaged wall-floor/ceiling seams become EDGE; tiny scattered
+    # furniture/noise scraps and distant exterior rooftops seen through windows become CLUTTER.
+    of_idx = np.flatnonzero(c == OTHER_FLAT)
+    if len(of_idx):
+        junc = (((n_wall[of_idx] >= 1) & ((n_floor[of_idx] >= 1) | (n_ceil[of_idx] >= 1)))
+                | two_walls[of_idx])
+        if F is not None and F.get("reach") is not None:
+            indoor_fp = F["reach"] | F.get("cut", False)
+            if indoor_fp.any():
+                dist_in = ndimage.distance_transform_edt(~indoor_fp) * F["res"]
+                ij_of = np.floor(Q["centre"][of_idx, :2] / F["res"]).astype(np.int64) - F["gl"]
+                ok_ij = ((ij_of[:, 0] >= 0) & (ij_of[:, 0] < dist_in.shape[0])
+                         & (ij_of[:, 1] >= 0) & (ij_of[:, 1] < dist_in.shape[1]))
+                d_in = np.full(len(of_idx), 99.0)
+                d_in[ok_ij] = dist_in[ij_of[ok_ij, 0], ij_of[ok_ij, 1]]
+            else:
+                d_in = np.zeros(len(of_idx))
+        else:
+            d_in = np.zeros(len(of_idx))
+
+        area = Q["area"]
+        nrm = Q["normal"]
+        ijk_of = Q["ijk"][of_idx]
+        of_set = {(int(p[0]), int(p[1]), int(p[2])): i for i, p in enumerate(ijk_of)}
+        vis = np.zeros(len(of_idx), bool)
+        keep_of = np.zeros(len(of_idx), bool)
+        for i in range(len(of_idx)):
+            if vis[i]:
+                continue
+            q = deque([i]); vis[i] = True; mem = [i]
+            while q:
+                u = q.popleft()
+                p = ijk_of[u]
+                nu = nrm[of_idx[u]]
+                px, py, pz = int(p[0]), int(p[1]), int(p[2])
+                for dx, dy, dz in OFFS26:
+                    v = of_set.get((px + dx, py + dy, pz + dz))
+                    if v is not None and not vis[v] and abs(float(np.dot(nu, nrm[of_idx[v]]))) >= TILT_COS:
+                        vis[v] = True; q.append(v); mem.append(v)
+            m = np.array(mem, dtype=np.intp)
+            gi = of_idx[m]
+            a_sum = float(area[gi].sum())
+            if a_sum < TILT_MIN_AREA:
+                continue
+            junc_f = float(junc[m].mean())
+            tot_nb = float(n_tot[gi].sum())
+            thing_f = float(n_thing[gi].sum()) / max(tot_nb, 1.0)
+            med_d = float(np.median(d_in[m]))
+            if junc_f < 0.40 and thing_f < 0.35 and med_d <= 1.5:
+                keep_of[m] = True
+
+        c[of_idx[~keep_of & junc]] = EDGE
+        c[of_idx[~keep_of & ~junc]] = CLUTTER
     return c
 
 

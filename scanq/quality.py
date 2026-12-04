@@ -16,9 +16,10 @@ Per patch:
   * expected sub-cells in observed free space are dropped: the surface ends there;
   * fill = hit / expected at sub-cell sizes g/nb, 2g/nb, 4g/nb, g (s/2, s, 2s, 4s);
   * achieved spacing = the finest size with fill >= FILL_OK (default 1.0: no empty
-    sub-cells allowed, giving a clean geometric upper bound on the worst-case gap:
-    <= sqrt(2)*s on axis-aligned walls/floors and <= sqrt(2)*s/|n_dom| on tilted
-    surfaces; two-plane edges are graded against their dominant plane).
+    sub-cells allowed, guaranteeing every surface point is within sqrt(2)*s of a
+    sample on axis-aligned walls/floors and <= sqrt(2)*s/|n_dom| on tilted surfaces;
+    worst-case empty circle diameter <= 2*sqrt(2)*s; two-plane edges are graded
+    against their dominant plane).
 """
 import numpy as np
 from scipy import ndimage
@@ -91,7 +92,7 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
         h = pc[m, d][:, None, None] - (normal[m, a][:, None, None] * (A[:, :, None] - pc[m, a][:, None, None])
                                        + normal[m, b][:, None, None] * (B[:, None, :] - pc[m, b][:, None, None])) / nd[:, None, None]
         lo = (ijk[m, d] * g)[:, None, None]
-        e = (h >= lo) & (h < lo + g)
+        e = (h >= lo - 1e-6) & (h < lo + g - 1e-6)
         if G is not None:
             # a sub-cell the plane would pass through, but that a ray crossed (octree: free),
             # has no surface in it: the surface ends there. Not a gap.
@@ -131,23 +132,6 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
         else:
             blk = H
         E &= ~(FR & ~blk)
-    HE = H & E
-    n_exp = E.reshape(N, -1).sum(1)
-    fills = np.zeros((N, 4))
-    levels = []
-    k = 1
-    for li in range(4):
-        if nb % k:
-            break
-        Ek = E.reshape(N, nb // k, k, nb // k, k).any(axis=(2, 4)).reshape(N, -1)
-        Hk = HE.reshape(N, nb // k, k, nb // k, k).any(axis=(2, 4)).reshape(N, -1)
-        fills[:, li] = Hk.sum(1) / np.maximum(Ek.sum(1), 1)
-        levels.append(g * k / nb)
-        k *= 2
-    levels = np.array(levels)
-    okf = fills[:, :len(levels)] >= fill_ok - 1e-9
-    achieved = np.where(okf.any(1), levels[np.argmax(okf, axis=1)], np.inf)
-
     # views: closest range among directions within the incidence limit
     cosv = -(DIRS @ normal.T).T                                   # (N, ND): >0 seen from the front
     vr = V["vr"]
@@ -161,27 +145,22 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
     r_min = vr.min(1)
     cos_best = np.where(seen, np.abs(cosv), 0.0).max(1)
 
-    sigma = np.sqrt(np.maximum(np.einsum("ni,nij,nj->n", normal, C_own, normal), 0.0))
-    sigma = np.where(n_own >= 10, sigma, np.nan)
-    area = n_exp * (g / nb) ** 2 / np.maximum(np.abs(normal[rows, dom]), 0.5)
-
-    keep = (n_own >= n_min) & (Mn[:, 0] >= n_min_nb) & (n_exp >= MIN_EXPECTED)
-
-    # Deduplicate surfaces straddling a voxel boundary along their dominant normal axis d:
-    # lines 118-122 already OR hit masks across +-1 along d (and Mn sums moments across 3x3x3),
-    # so keeping both face-adjacent voxels of the SAME same-facing plane double-counts its area.
-    # Signed normal dot >= 0.90 preserves opposite faces of thin double-sided partition walls.
-    dup = np.zeros(N, bool)
+    # Deduplicate only genuinely overlapping expected sub-cells between face-adjacent
+    # voxels along the dominant normal axis d. When E already partitions a plane across
+    # a voxel boundary (E[u] & E[v] == False), zero real area is lost; when slightly
+    # different plane fits double-count the same (a, b) sub-cells, only the overlap is
+    # subtracted from the sparser voxel (preserving opposite faces via signed dot >= 0.90).
+    cand = (n_own >= n_min) & (Mn[:, 0] >= n_min_nb)
     dup_tol = min(0.06, 0.35 * g)
     for d in (0, 1, 2):
         off = [0, 0, 0]; off[d] = 1
         nb_p = nbr[:, OFFS27.index(tuple(off))]
-        m = keep & (dom == d) & (nb_p >= 0)
+        m = cand & (dom == d) & (nb_p >= 0)
         if not m.any():
             continue
         u = np.flatnonzero(m)
         v = nb_p[u]
-        same = (keep[v] & (dom[v] == d)
+        same = (cand[v] & (dom[v] == d)
                 & (np.einsum("ni,ni->n", normal[u], normal[v]) >= 0.90)
                 & (np.abs(c_own[u, d] - c_own[v, d]) <= dup_tol))
         if not same.any():
@@ -190,10 +169,37 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
         u_wins = n_own[u] >= n_own[v]
         win = np.where(u_wins, u, v)
         lose = np.where(u_wins, v, u)
-        dup[lose] = True
-        np.minimum.at(r_best, win, r_best[lose])
-        np.minimum.at(r_min, win, r_min[lose])
-    keep &= ~dup
+        ov = E[win] & E[lose]
+        has_ov = ov.reshape(len(win), -1).any(1)
+        if has_ov.any():
+            w_ov, l_ov = win[has_ov], lose[has_ov]
+            E[l_ov] &= ~E[w_ov]
+            np.minimum.at(r_best, w_ov, r_best[l_ov])
+            np.minimum.at(r_min, w_ov, r_min[l_ov])
+
+    n_exp = E.reshape(N, -1).sum(1)
+    fills = np.zeros((N, 4))
+    levels = []
+    k = 1
+    for li in range(4):
+        if nb % k:
+            break
+        Ek = E.reshape(N, nb // k, k, nb // k, k).any(axis=(2, 4)).reshape(N, -1)
+        # Pool H at level k BEFORE intersecting with Ek so hits in a neighbouring sub-cell
+        # of the same k*s cell (e.g. across a voxel boundary or tilted plane) are not dropped.
+        Hk = H.reshape(N, nb // k, k, nb // k, k).any(axis=(2, 4)).reshape(N, -1) & Ek
+        fills[:, li] = Hk.sum(1) / np.maximum(Ek.sum(1), 1)
+        levels.append(g * k / nb)
+        k *= 2
+    levels = np.array(levels)
+    okf = fills[:, :len(levels)] >= fill_ok - 1e-9
+    achieved = np.where(okf.any(1), levels[np.argmax(okf, axis=1)], np.inf)
+
+    sigma = np.sqrt(np.maximum(np.einsum("ni,nij,nj->n", normal, C_own, normal), 0.0))
+    sigma = np.where(n_own >= 10, sigma, np.nan)
+    area = n_exp * (g / nb) ** 2 / np.maximum(np.abs(normal[rows, dom]), 0.5)
+
+    keep = cand & (n_exp >= MIN_EXPECTED)
 
     out = dict(row=rows, ijk=ijk, n=n_own, centre=np.where((n_own >= 1)[:, None], c_own, pc),
                normal=normal, planar=planar, dom=dom, n_exp=n_exp, fills=fills, hitmask=H,

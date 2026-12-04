@@ -333,11 +333,23 @@ def test_8_zero_deficit_and_cramped():
     report.to_html(R, tmp_html)
     html_ok = tmp_html.exists() and tmp_html.stat().st_size > 10_000
     tmp_html.unlink(missing_ok=True)
+    # Explicitly test the tight 0.70 m hallway (x in [3.4, 5.0], y in [1.35, 2.05]):
+    # walkable reach must pass through it connecting both rooms, while C-space stand_reach
+    # (0.50 m body -> >= 0.25 m clearance from walls) remains narrow/valid along the centerline.
+    F = R["F"]
+    res, gl = F["res"], F["gl"]
+    ix0, ix1 = int(round(3.5 / res)) - gl[0], int(round(4.9 / res)) - gl[0]
+    iy0, iy1 = int(round(1.35 / res)) - gl[1], int(round(2.05 / res)) - gl[1]
+    hall_reach = F["reach"][max(ix0, 0):ix1, max(iy0, 0):iy1]
+    hall_connected = bool(hall_reach.size > 0 and hall_reach.any(axis=1).all())
     # Both rooms were walked: cut_off_m2 should be ~0, reachable should cover both rooms (> 10 m2)
-    ok = html_ok and (s["floor"]["cut_off_m2"] < 0.5) and (s["floor"]["reachable_m2"] >= 10.0) and (s["met_pct"] >= 85.0)
+    ok = (html_ok and hall_connected and (s["floor"]["cut_off_m2"] < 0.5)
+          and (s["floor"]["reachable_m2"] >= 10.0) and (s["met_pct"] >= 85.0))
     return ok, dict(
         met_pct=s["met_pct"],
         reachable_m2=s["floor"]["reachable_m2"],
+        standable_m2=s["floor"]["standable_m2"],
+        hall_connected=hall_connected,
         cut_off_m2=s["floor"]["cut_off_m2"],
         actions=s["actions"],
         html_ok=html_ok,

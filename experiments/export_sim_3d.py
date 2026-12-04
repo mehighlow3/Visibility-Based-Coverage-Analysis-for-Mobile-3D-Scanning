@@ -26,16 +26,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-from scanq import assess as A, grid, plan, report  # noqa: E402
+from scanq import assess as A, grid, plan, report, sensor  # noqa: E402
 from experiments.sim_scan import (  # noqa: E402
     GT_CEILING, GT_CLOSED, GT_FLOOR, GT_FURNITURE, GT_OUTSIDE, GT_TILTED, GT_WALL,
     build_office_complex, build_scanq_state, check_feasibility, eval_gt_coverage,
-    eval_presumed_wall_gt, plan_virtual_rescan_waypoints, sample_gt_building,
-    simulate_walk, waypoints_to_traj,
+    eval_patch_agreement, eval_presumed_wall_gt, filter_building_scan_pts,
+    plan_virtual_rescan_waypoints, sample_gt_building, simulate_walk, waypoints_to_traj,
 )
 
 
-def _pack_2d_pass(R, gt_stats, dist_dense, area_dense, pass_idx, stops_visited, duration_s):
+def _pack_2d_pass(R, gt_stats, patch_agr, dist_dense, area_dense, pass_idx, stops_visited, duration_s):
     """Pack 2D floorplan PNG, trajectory SVG path, actions, and GT metrics for one pass."""
     F = R["F"]
     s = R["summary"]
@@ -93,7 +93,7 @@ def _pack_2d_pass(R, gt_stats, dist_dense, area_dense, pass_idx, stops_visited, 
                              ("ceiling", "Ceiling", "ceiling"), ("tilted", "Sloped soffits", "other_flat")):
         cls_rows.append(dict(
             key=key, name=label, true_m2=gt_stats[key]["area_m2"],
-            gt5=gt_stats[key]["within_s_pct"], gt35=gt_stats[key]["within_s_over_sqrt2_pct"],
+            gt5=gt_stats[key]["within_s_pct"], gt71=gt_stats[key]["within_sqrt2_s_pct"],
             scanq_pct=s["by_class"][sc_k]["met_pct"], scanq_m2=s["by_class"][sc_k]["m2"],
         ))
 
@@ -115,10 +115,11 @@ def _pack_2d_pass(R, gt_stats, dist_dense, area_dense, pass_idx, stops_visited, 
             deficit_by_kind=s["deficit_by_kind"], outside_m2=s["outside_m2"],
             presumed_wall_m2=s["presumed"]["presumed_wall_m2"],
         ),
+        patch_agr=patch_agr,
         gt=dict(
             total_m2=gt_stats["all_building"]["area_m2"],
             pct5=gt_stats["all_building"]["within_s_pct"],
-            pct35=gt_stats["all_building"]["within_s_over_sqrt2_pct"],
+            pct71=gt_stats["all_building"]["within_sqrt2_s_pct"],
             cov5_m2=round(gt_stats["all_building"]["within_s_pct"] / 100.0 * gt_stats["all_building"]["area_m2"], 1),
             cdf_x=[round(float(x), 1) for x in xs_cm],
             cdf_y=ys_pct,
@@ -133,7 +134,7 @@ def main():
     rc = o3d.t.geometry.RaycastingScene()
     rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
 
-    # Dense 4 cm exact GT (matches sim_scan.py) + 9 cm WebGL viewer GT (~87k points), strictly exposed interior
+    # Dense 4 cm exact GT (matches sim_scan.py) + 9 cm WebGL viewer GT (~85k points), strictly exposed interior
     gt_dense_pts, gt_dense_lbl, gt_dense_area, gt_dense_nrm = sample_gt_building(V, T, L, spacing=0.04, boxes=boxes)
     gt_pts, gt_lbl, gt_area, gt_nrm = sample_gt_building(V, T, L, spacing=0.09, boxes=boxes)
 
@@ -146,11 +147,12 @@ def main():
         (8.75, 6.0), (3.0, 6.0),
     ]
     t1, p1, R1_rot = waypoints_to_traj(wp1, speed=0.85, hz=10.0)
-    sweeps1, pts1, _ = simulate_walk(rc, t1, p1, R1_rot)
+    sweeps1, pts1, tids1 = simulate_walk(rc, t1, p1, R1_rot)
+    bpts1 = filter_building_scan_pts(pts1, tids1, L)
     B1 = build_scanq_state("virtual_office", sweeps1, t1, p1)
     R1 = A.assess(B1, s_req=0.05, log=lambda *a: None)
 
-    # 3D collision feasibility comparison (Phase 1 vs Legacy) & Presumed-wall GT
+    # 3D collision feasibility comparison (Phase 1 vs Legacy, identical R, r_min, 0.50 m body) & Presumed-wall GT
     feas_new = check_feasibility(R1, boxes, legacy_mode=False)
     old_band = grid.BAND
     grid.BAND = (0.60, 2.0)
@@ -158,53 +160,64 @@ def main():
     grid.BAND = old_band
     F_leg_open = dict(F_leg, stand_reach=F_leg["reach"], stand_cut=F_leg["cut"],
                       dist=grid.geodesic(F_leg["reach"], F_leg["seed"], F_leg["res"]))
-    S_leg, V_leg = plan.standpoints(R1["Q"], R1["idx"], F_leg_open, R1["G"], 4.0, 60.0,
-                                    R1["summary"]["elevation_deg"], R1["summary"]["sensor_height_m"], 0.20, r_min=0.40)
+    S_leg, V_leg = plan.standpoints(R1["Q"], R1["idx"], F_leg_open, R1["G"], R1["summary"]["range_m"], 60.0,
+                                    R1["summary"]["elevation_deg"], R1["summary"]["sensor_height_m"], 0.20,
+                                    r_min=sensor.RAVEN.r_min)
     k_leg = plan.classify(S_leg, V_leg)
     a_leg, _ = plan.actions(S_leg, V_leg, R1["Q"]["area"][R1["idx"]] * A.P_FIX_CLASS[R1["cls"][R1["idx"]]],
-                            k_leg, R1["Q"]["centre"][R1["idx"]], 1.0, same_frac=A.SAME_FRAC, d_stop=None)
+                            k_leg, R1["Q"]["centre"][R1["idx"]], 1.0, same_frac=A.SAME_FRAC, d_stop=5.0)
     for i, a in enumerate(a_leg):
         a["id"] = i + 1; a["priority"] = "high"
     feas_leg = check_feasibility(dict(F=F_leg_open, actions=a_leg), boxes, legacy_mode=True)
-    gt1, d1_dense = eval_gt_coverage(gt_dense_pts, gt_dense_lbl, gt_dense_area, pts1)
+    gt1, d1_dense = eval_gt_coverage(gt_dense_pts, gt_dense_lbl, gt_dense_area, bpts1)
+    pa1 = eval_patch_agreement(R1, gt_dense_pts, gt_dense_nrm, d1_dense, s_req=0.05)
     pw1 = eval_presumed_wall_gt(gt_dense_pts, gt_dense_lbl, gt_dense_area, gt_dense_nrm, boxes, d1_dense)
 
     # --- Pass 2: follow Pass 1 priority stops ---
     wp2, visited2 = plan_virtual_rescan_waypoints(R1, max_stops=10)
     t2, p2, R2_rot = waypoints_to_traj(wp2, speed=0.85, hz=10.0)
-    sweeps2, pts2, _ = simulate_walk(rc, t2, p2, R2_rot, seed=99)
+    sweeps2, pts2, tids2 = simulate_walk(rc, t2, p2, R2_rot, seed=99)
+    bpts2 = filter_building_scan_pts(pts2, tids2, L)
     t12 = np.concatenate([t1, t1[-1] + 1.0 + t2])
     p12 = np.vstack([p1, p2])
-    pts12 = np.vstack([pts1, pts2])
+    bpts12 = np.vstack([bpts1, bpts2])
     B2 = build_scanq_state("virtual_office_pass2", sweeps1 + sweeps2, t12, p12)
     R2 = A.assess(B2, s_req=0.05, log=lambda *a: None)
-    gt2, d2_dense = eval_gt_coverage(gt_dense_pts, gt_dense_lbl, gt_dense_area, pts12)
+    gt2, d2_dense = eval_gt_coverage(gt_dense_pts, gt_dense_lbl, gt_dense_area, bpts12)
+    pa2 = eval_patch_agreement(R2, gt_dense_pts, gt_dense_nrm, d2_dense, s_req=0.05)
 
-    # --- Pass 3: follow ALL remaining Pass 2 reachable stops + any flagged openings ('Go & look') ---
+    # --- Pass 3 (exhaustive): follow ALL remaining Pass 2 reachable stops (incl. minors) + flagged openings ---
     stops3_all = [dict(a, priority="high") for a in R2["actions"] if a["kind"] == "closer"]
     for i, o in enumerate(R2["F"]["openings"], 1):
         stops3_all.append(dict(id=f"O{i}", kind="closer", priority="high", xy=o["xy"], gain_m2=0.0))
     R2_all = dict(R2, actions=stops3_all)
     wp3, visited3 = plan_virtual_rescan_waypoints(R2_all, max_stops=15)
     t3, p3, R3_rot = waypoints_to_traj(wp3, speed=0.85, hz=10.0)
-    sweeps3, pts3, _ = simulate_walk(rc, t3, p3, R3_rot, seed=199)
+    sweeps3, pts3, tids3 = simulate_walk(rc, t3, p3, R3_rot, seed=199)
+    bpts3 = filter_building_scan_pts(pts3, tids3, L)
     t123 = np.concatenate([t12, t12[-1] + 1.0 + t3])
     p123 = np.vstack([p12, p3])
-    pts123 = np.vstack([pts12, pts3])
+    bpts123 = np.vstack([bpts12, bpts3])
     B3 = build_scanq_state("virtual_office_pass3", sweeps1 + sweeps2 + sweeps3, t123, p123)
     R3 = A.assess(B3, s_req=0.05, log=lambda *a: None)
-    gt3, d3_dense = eval_gt_coverage(gt_dense_pts, gt_dense_lbl, gt_dense_area, pts123)
+    gt3, d3_dense = eval_gt_coverage(gt_dense_pts, gt_dense_lbl, gt_dense_area, bpts123)
+    pa3 = eval_patch_agreement(R3, gt_dense_pts, gt_dense_nrm, d3_dense, s_req=0.05)
 
-    # Also keep Pass 3 standalone scan_check.html & quality.json updated
-    out3 = ROOT / "out" / "virtual_office_pass3" / "scanq"
-    out3.mkdir(parents=True, exist_ok=True)
-    report.to_json(R3, out3 / "quality.json")
-    report.to_html(R3, out3 / "scan_check.html", title="Virtual office (after Pass 3)")
+    # Keep Pass 1, 2, 3 standalone scan_check.html & quality.json in sync
+    for sub_name, R_out, title in (
+        ("virtual_office", R1, "Virtual Office — Pass 1"),
+        ("virtual_office_pass2", R2, "Virtual Office — After Pass 2"),
+        ("virtual_office_pass3", R3, "Virtual Office — After Pass 3 (exhaustive)"),
+    ):
+        out_d = ROOT / "out" / sub_name / "scanq"
+        out_d.mkdir(parents=True, exist_ok=True)
+        report.to_json(R_out, out_d / "quality.json")
+        report.to_html(R_out, out_d / "scan_check.html", title=title)
 
-    # --- Pack 3D viewer geometry & per-pass GT point statuses ---
-    d1, _ = cKDTree(pts1).query(gt_pts, workers=-1)
-    d2, _ = cKDTree(pts12).query(gt_pts, workers=-1)
-    d3, _ = cKDTree(pts123).query(gt_pts, workers=-1)
+    # --- Pack 3D viewer geometry & per-pass GT point statuses (building hits only) ---
+    d1, _ = cKDTree(bpts1).query(gt_pts, workers=-1)
+    d2, _ = cKDTree(bpts12).query(gt_pts, workers=-1)
+    d3, _ = cKDTree(bpts123).query(gt_pts, workers=-1)
     cov1 = d1 <= 0.05
     cov2 = d2 <= 0.05
     cov3 = d3 <= 0.05
@@ -223,9 +236,9 @@ def main():
     is_ceil = (gt_lbl == GT_CEILING).astype(np.uint8)
 
     passes = [
-        _pack_2d_pass(R1, gt1, d1_dense, gt_dense_area, 1, [], t1[-1]),
-        _pack_2d_pass(R2, gt2, d2_dense, gt_dense_area, 2, visited2, t2[-1]),
-        _pack_2d_pass(R3, gt3, d3_dense, gt_dense_area, 3, visited3, t3[-1]),
+        _pack_2d_pass(R1, gt1, pa1, d1_dense, gt_dense_area, 1, [], t1[-1]),
+        _pack_2d_pass(R2, gt2, pa2, d2_dense, gt_dense_area, 2, visited2, t2[-1]),
+        _pack_2d_pass(R3, gt3, pa3, d3_dense, gt_dense_area, 3, visited3, t3[-1]),
     ]
 
     # Exact interior surface area of Closed Room S3 (x in [12.0, 17.8], y in [0.2, 4.6], z in [0, 3.0])
@@ -375,7 +388,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betw
 <header>
 <div class="ttl">
 <h1>Virtual 3D Office — Ground-Truth Benchmark</h1>
-<div class="sub" id="sub">18 × 12 × 3.0 m furnished office · 798.1 m² true observable building mesh (100% GT) · strict 0-gap s = 5 cm</div>
+<div class="sub" id="sub">Virtual 3D Office Ground-Truth Evaluation</div>
 </div>
 <div class="passbar" id="passbar"></div>
 </header>
@@ -428,7 +441,7 @@ let curPass=0, curView='2d', sel=null, legOpen=window.innerWidth>=960;
 
 // ---------- Pass switcher ----------
 const PCOLS=['#e87814','#2563eb','#9333ea'];
-const PLBLS=D.passes.map((p,i)=>i===0?'Pass 1 · Initial':`Pass ${i+1} · +${p.stops_taken} stops`);
+const PLBLS=D.passes.map((p,i)=>i===0?'Pass 1 · Initial':(i===1?`Pass 2 · +${p.stops_taken} priority`:`Pass 3 · exhaustive (+${p.stops_taken})`));
 $('passbar').innerHTML=D.passes.map((p,i)=>
  `<button data-p="${i}" class="${i===0?'on':''}"><i class="dot" style="background:${PCOLS[i]}"></i>${PLBLS[i]} (${p.gt.pct5}% GT)</button>`
 ).join('');
@@ -537,12 +550,12 @@ function drawCDF(){
   s+=`<line x1="${xx}" y1="${T}" x2="${xx}" y2="${H-B}" stroke="currentColor" opacity=".1"/>`;
   s+=`<text x="${xx}" y="${H-B+14}" text-anchor="middle" font-size="10" fill="currentColor" opacity=".65">${x} cm</text>`;
  }
- // Threshold lines: s = 5.0 cm and s/sqrt(2) = 3.54 cm
- const x5=X(5.0), x35=X(3.536);
- s+=`<line x1="${x35}" y1="${T}" x2="${x35}" y2="${H-B}" stroke="currentColor" stroke-dasharray="2 3" opacity=".45"/>`;
+ // Threshold lines: s = 5.0 cm and sqrt(2)*s = 7.07 cm (exact worst-case point-to-sample bound of strict s x s grid)
+ const x5=X(5.0), x71=X(7.071);
  s+=`<line x1="${x5}" y1="${T}" x2="${x5}" y2="${H-B}" stroke="currentColor" stroke-dasharray="5 3" opacity=".6"/>`;
- s+=`<text x="${x5+4}" y="${T+11}" font-size="9.5" fill="currentColor" opacity=".75">s = 5 cm</text>`;
- s+=`<text x="${x35-3}" y="${T+11}" text-anchor="end" font-size="9" fill="currentColor" opacity=".55">3.5</text>`;
+ s+=`<line x1="${x71}" y1="${T}" x2="${x71}" y2="${H-B}" stroke="currentColor" stroke-dasharray="2 3" opacity=".45"/>`;
+ s+=`<text x="${x5-3}" y="${T+11}" text-anchor="end" font-size="9.5" fill="currentColor" opacity=".75">5 cm</text>`;
+ s+=`<text x="${x71+3}" y="${T+11}" font-size="9" fill="currentColor" opacity=".6">√2·s (7.1)</text>`;
 
  // Curves (inactive dimmed, active bold on top)
  const drawOrder=[0,1,2].sort((a,b)=>(a===curPass)-(b===curPass));
@@ -550,17 +563,17 @@ function drawCDF(){
   const p=D.passes[i], on=i===curPass, col=PCOLS[i];
   const pts=p.gt.cdf_x.map((x,j)=>`${X(x).toFixed(1)},${Y(Math.max(40,p.gt.cdf_y[j])).toFixed(1)}`).join(' ');
   s+=`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${on?3:1.7}" opacity="${on?1:.45}" stroke-linejoin="round"/>`;
-  const cy5=Y(p.gt.pct5), cy35=Y(p.gt.pct35);
+  const cy5=Y(p.gt.pct5), cy71=Y(p.gt.pct71);
   s+=`<circle cx="${x5}" cy="${cy5}" r="${on?4.5:2.8}" fill="${col}" stroke="#fff" stroke-width="${on?1.5:0.8}"/>`;
   if(on){
-   s+=`<circle cx="${x35}" cy="${cy35}" r="3.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
-   const ly=cy5-8<T+12?cy5+15:cy5-8;
-   s+=`<text x="${x5+7}" y="${ly}" font-size="11" font-weight="700" fill="${col}">Pass ${i+1}: ${p.gt.pct5}%</text>`;
+   s+=`<circle cx="${x71}" cy="${cy71}" r="3.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
+   const ly=cy71-8<T+12?cy71+15:cy71-8;
+   s+=`<text x="${x71+7}" y="${ly}" font-size="11" font-weight="700" fill="${col}">Pass ${i+1}: ${p.gt.pct5}% (≤5 cm)</text>`;
   }
  }
- s+=`<text x="${L+pw/2}" y="${H-3}" text-anchor="middle" font-size="10" fill="currentColor" opacity=".65">Distance from 100% true building mesh to nearest LiDAR point</text>`;
+ s+=`<text x="${L+pw/2}" y="${H-3}" text-anchor="middle" font-size="10" fill="currentColor" opacity=".65">Distance from 100% true building mesh to nearest building LiDAR point</text>`;
  $('cdf').innerHTML=s;
- $('cdfnote').textContent=`Pass ${curPass+1}: ${P().gt.pct5}% at ≤5 cm · ${P().gt.pct35}% at ≤3.5 cm`;
+ $('cdfnote').textContent=`Pass ${curPass+1}: ${P().gt.pct5}% at ≤5 cm · ${P().gt.pct71}% at ≤7.1 cm`;
  $('cdfleg').innerHTML=D.passes.map((p,i)=>
   `<span style="${i===curPass?'font-weight:700;color:var(--ink)':''}"><i style="background:${PCOLS[i]};height:${i===curPass?4:2}px"></i>Pass ${i+1}: ${p.gt.pct5}%</span>`
  ).join('');
@@ -568,32 +581,34 @@ function drawCDF(){
 
 // ---------- Render active pass (2D + panel) ----------
 function renderPass(){
- const p=P(), sc=p.scanq, gt=p.gt;
+ const p=P(), sc=p.scanq, gt=p.gt, pa=p.patch_agr||{};
  for(const b of $('passbar').children) b.classList.toggle('on',+b.dataset.p===curPass);
- const delta=(sc.met_pct-gt.pct5);
- const dStr=(delta>=0?'+':'')+delta.toFixed(1)+' pp vs GT';
+ const pa71=pa.sqrt2_s||{};
  $('tiles').innerHTML=
-  `<div class="tile"><b style="color:${PCOLS[curPass]}">${gt.pct5.toFixed(1)}%</b><span>Exact 3D GT ≤5 cm (${gt.cov5_m2} / ${gt.total_m2} m²)</span></div>`+
-  `<div class="tile"><b>${sc.met_pct.toFixed(1)}%</b><span>scanq est. (${sc.surface_m2} m² · ${dStr})</span></div>`+
+  `<div class="tile"><b style="color:${PCOLS[curPass]}">${gt.pct5.toFixed(1)}%</b><span>Full-building GT ≤5 cm (${gt.cov5_m2} / ${gt.total_m2} m²)</span></div>`+
+  `<div class="tile"><b>${sc.met_pct.toFixed(1)}%</b><span>scanq on ${sc.surface_m2} m² scanned (${pa71.false_pass_pct!=null?pa71.false_pass_pct+'% FP ≤7.1cm':''})</span></div>`+
   `<div class="tile"><b>${sc.prio_actions}</b><span>${sc.prio_actions===0?'remaining · converged!':`priority (${sc.total_actions} total · +${sc.prio_gain_m2} m²)`}</span></div>`;
 
  drawCDF();
 
  $('tblpass').textContent=`Pass ${p.idx}`;
- $('gtbl').innerHTML=`<thead><tr><th>Surface (100% GT)</th><th>True m²</th><th>GT ≤5 cm</th><th>GT ≤3.5 cm</th><th>scanq</th></tr></thead><tbody>`+
-  gt.rows.map(r=>`<tr><td>${r.name}</td><td>${r.true_m2}</td><td class="hi">${r.gt5.toFixed(1)}%</td><td>${r.gt35.toFixed(1)}%</td><td>${r.scanq_pct.toFixed(1)}%</td></tr>`).join('')+
-  `<tr><td class="hi">All observable</td><td class="hi">${gt.total_m2}</td><td class="hi">${gt.pct5.toFixed(1)}%</td><td class="hi">${gt.pct35.toFixed(1)}%</td><td class="hi">${sc.met_pct.toFixed(1)}%</td></tr></tbody>`;
+ $('gtbl').innerHTML=`<thead><tr><th>Surface (100% GT)</th><th>True m²</th><th>GT ≤5 cm</th><th>GT ≤7.1 cm</th><th>scanq (scanned)</th></tr></thead><tbody>`+
+  gt.rows.map(r=>`<tr><td>${r.name}</td><td>${r.true_m2}</td><td class="hi">${r.gt5.toFixed(1)}%</td><td>${r.gt71.toFixed(1)}%</td><td>${r.scanq_pct.toFixed(1)}% (${r.scanq_m2} m²)</td></tr>`).join('')+
+  `<tr><td class="hi">All observable</td><td class="hi">${gt.total_m2}</td><td class="hi">${gt.pct5.toFixed(1)}%</td><td class="hi">${gt.pct71.toFixed(1)}%</td><td class="hi">${sc.met_pct.toFixed(1)}% (${sc.surface_m2} m²)</td></tr></tbody>`;
 
- $('sub').textContent=`18 × 12 × 3.0 m office · ${D.closed_room.obs_m2} m² accessible GT (100%) + ${D.closed_room.area_m2} m² locked room S3 (${D.closed_room.pct_of_full}% of ${D.closed_room.full_m2} m² full building) · strict 0-gap s = 5 cm`;
+ $('sub').textContent=`18 × 12 × 3.0 m office · ${D.closed_room.obs_m2} m² accessible GT (100%) + ${D.closed_room.area_m2} m² locked room S3 (${D.closed_room.pct_of_full}% of ${D.closed_room.full_m2} m² full building) · strict 0-gap s = 5 cm (≤ √2·s = 7.1 cm bound)`;
  $('facts').innerHTML=
-  `<div><b>${D.feas.new_ok}/${D.feas.new_n} standpoints &amp; paths OK (100%)</b>3D collision-free vs. Legacy ${D.feas.leg_ok}/${D.feas.leg_n} (${Math.round(100*D.feas.leg_ok/D.feas.leg_n)}%)</div>`+
-  `<div><b>${D.presumed.scanq_m2} m² vs. ${D.presumed.gt_m2} m² true</b>Presumed wall behind furniture (Pass 1)</div>`;
+  `<div><b>${D.feas.new_ok}/${D.feas.new_n} standpoints &amp; ${D.feas.new_p}/${D.feas.new_n} paths OK</b>3D 0.50 m body vs. Legacy ${D.feas.leg_ok}/${D.feas.leg_n} sp, ${D.feas.leg_p}/${D.feas.leg_n} paths</div>`+
+  `<div><b>${pa71.agree_pct!=null?pa71.agree_pct+'% patch agree · '+pa71.false_pass_pct+'% FP':'–'}</b>Per-patch vs GT ≤7.1 cm on ${pa.matched_building_m2||'–'} m² matched</div>`+
+  `<div><b>${D.presumed.scanq_m2} m² vs. ${D.presumed.gt_m2} m² true</b>Presumed wall behind furniture (Pass 1)</div>`+
+  `<div><b>${pa.unmatched_non_gt_m2!=null?pa.unmatched_non_gt_m2+' m²':'–'}</b>Flat cabinet fronts / non-GT in scanq total</div>`;
  const fullPct=(100*gt.cov5_m2/D.closed_room.full_m2).toFixed(1);
  $('closedbox').innerHTML=
   `<b>Closed room S3 (locked door): ${D.closed_room.area_m2} m² (${D.closed_room.pct_of_full}% of ${D.closed_room.full_m2} m² full building)</b> — 0% scanned, excluded from accessible GT above. Including S3, Pass ${p.idx} covers <b>${fullPct}%</b> of the entire building (${gt.cov5_m2} / ${D.closed_room.full_m2} m²).`;
  $('gtnote').innerHTML=
-  `<b>Why scanq area (${sc.surface_m2} m²) differs from true building GT (${gt.total_m2} m²):</b> `+
-  `scanq grades only scanned surfaces and includes flat vertical furniture/cabinet fronts (~25–30 m²) and window reveals that are geometrically indistinguishable from walls without semantic/CAD priors, while 100% GT includes zero-point walls behind furniture and inside the 0.65 m nook.`;
+  `<b>Note on metrics &amp; denominators:</b> Full-building GT measures per-point Euclidean distance (building hits only) over all ${gt.total_m2} m² of exposed building surfaces (including unvisited rooms). ` +
+  `scanq grades only the ${sc.surface_m2} m² actually scanned (all-or-nothing per 20 cm patch, plus ~${pa.unmatched_non_gt_m2||'–'} m² of flat vertical cabinet fronts / reveals). ` +
+  `Apples-to-apples per-patch validation on the ${pa.matched_building_m2||'–'} m² matched building patches: ${pa71.agree_pct||'–'}% agreement at ≤7.1 cm (${pa71.false_pass_pct||'–'}% false-pass rate).`;
 
  // 2D floorplan
  const im=$('img0');
@@ -635,7 +650,7 @@ function draw2DMarksAndList(){
 
  $('acthd').textContent=p.items.length?`Recommended stops after Pass ${p.idx} (${p.scanq.prio_actions} priority, ${p.items.length-p.scanq.prio_actions} minor)`:`After Pass ${p.idx} — Converged`;
  if(!p.items.length){
-  $('actlist').innerHTML=`<div class="doneban"><b>✓ 0 remaining stops — all reachable rooms covered</b>Exact 3D mesh coverage reached <b>${p.gt.pct5}%</b> (matching scanq's <b>${p.scanq.met_pct}%</b> within 0.2 pp). The remaining ${(100-p.gt.pct5).toFixed(1)}% is physically unreachable without moving furniture or changing hardware (narrow 0.65 m nook, walls behind furniture, and vertical sensor blind cone).</div>`;
+  $('actlist').innerHTML=`<div class="doneban"><b>✓ 0 remaining stops — all reachable rooms covered</b>Exact 3D mesh coverage reached <b>${p.gt.pct5}%</b> (≤5 cm) and <b>${p.gt.pct71}%</b> (≤7.1 cm), while scanq grades <b>${p.scanq.met_pct}%</b> of ${p.scanq.surface_m2} m² scanned. The remaining ${(100-p.gt.pct5).toFixed(1)}% is physically unreachable without moving furniture or changing hardware (narrow 0.65 m nook, walls behind furniture, and vertical sensor blind cone).</div>`;
  } else {
   for(const a of p.items){
    const el=document.createElement('div');

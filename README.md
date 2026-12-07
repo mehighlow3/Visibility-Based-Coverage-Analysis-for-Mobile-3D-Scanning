@@ -9,7 +9,6 @@ From a mobile LiDAR scan and its trajectory, `scanq` measures which building sur
 | Scan | Page | Result |
 |---|---|---|
 | Institute floor, 24 min walk | [`out/institutGesamt/scanq/scan_check.html`](out/institutGesamt/scanq/scan_check.html) | **87.0 %** of 3,076 m² passes. 12 priority places are expected to add 115 m² (44 m² of that is a hallway behind a glass door, outside the institute), plus 3 openings not walked into |
-| Office, 3 min walk | [`out/20260827172211/scanq/scan_check.html`](out/20260827172211/scanq/scan_check.html) | **70.3 %** of 479 m² passes; 8 priority places |
 | Virtual office, 3 passes | [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) | True coverage **73.8 % → 90.3 % → 96.3 %** of 706.7 m², following the list |
 
 GitHub shows HTML files as source code. To view a page, download it ("Download raw file") and open it in Chrome, Edge, Firefox or Safari. Nothing is loaded from the internet.

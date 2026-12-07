@@ -2,7 +2,7 @@
 
 From a mobile LiDAR scan and its trajectory, `scanq` measures which building surfaces meet a point-spacing requirement and lists the places to stand to fix the ones that fail. It writes `quality.json` for a program and one self-contained page, `scan_check.html`, that works offline on a phone, tablet or PC.
 
-**The requirement.** A 20 cm surface patch passes only if every one of its sixteen 5 cm cells holds a point (`s = 5 cm`, no empty cell allowed). Every point of a passing patch then lies within √2·s = 7.1 cm of a sample. The rule is strict: what passes is right, but much of what fails is fine, so the percentage is a lower bound (see Validation).
+**The requirement.** A 20 cm surface patch passes only if every one of its sixteen 5 cm cells holds a point (`s = 5 cm`, no empty cell allowed). The cells are projected onto the nearest world-axis plane, so every point of a passing patch lies within √2·s = 7.1 cm of a sample on axis-aligned walls and floors; on a surface at angle θ to that plane the bound is √2·s / cos θ (7.5 cm at 20°, 10 cm at 45°). The bound is in the plane: how far samples lie off it (the plane fit allows a scatter up to σ = 4 cm) comes on top. The rule is strict: what passes is right, but much of what fails is fine, so the percentage is a lower bound (see Validation).
 
 ## Results (s = 5 cm, building surface only)
 

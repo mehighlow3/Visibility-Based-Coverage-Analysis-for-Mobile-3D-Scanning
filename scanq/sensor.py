@@ -69,7 +69,7 @@ def calibrate_range(Q, indom, s_req: float, spec: SensorSpec = RAVEN,
     up to which the scan reliably achieves s_req (>= share_ok, requiring two consecutive
     failing bins or a clear tail drop so a single noisy bin does not trigger early).
     Falls back to spec.effective_range(s_req) if the scan lacks distant failing patches
-    (e.g. a small room where every surface was close).
+    (e.g. a small room where every surface was close). The result is capped at that prior.
     Returns (R_m, source_str).
     """
     prior = spec.effective_range(s_req)
@@ -107,4 +107,10 @@ def calibrate_range(Q, indom, s_req: float, spec: SensorSpec = RAVEN,
         # Even the closest bin failed (e.g. very fine s_req or ultra-fast motion): use static floor
         r_emp = max(spec.r_min, round(spec.static_range(s_req), 2))
     r_emp = round(max(spec.r_min, min(spec.max_range, float(r_emp))), 2)
+    # Calibration may lower R below the spec prior (faster walk, sparser sensor) but never
+    # raise it: repeated passes pile points onto distant surfaces, and a facade stared at
+    # through a window counts too. That is what the whole walk achieved, not what one stop
+    # delivers, and the planner uses R as one stop's reach.
+    if r_emp > prior:
+        return round(prior, 2), "auto-calibrated, capped at spec"
     return r_emp, "auto-calibrated"

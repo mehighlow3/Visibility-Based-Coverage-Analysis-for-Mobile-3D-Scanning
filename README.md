@@ -1,87 +1,81 @@
 # Scan check for mobile LiDAR scans
 
-From a mobile LiDAR scan and its trajectory, `scanq` measures which building surfaces meet a strict point-spacing requirement and computes collision-free standpoints that fix what failed. The output is machine-readable JSON (`quality.json`) and one self-contained HTML page (`scan_check.html`) that works offline on a phone, tablet, or PC.
+From a mobile LiDAR scan and its trajectory, `scanq` measures which building surfaces meet a point-spacing requirement and lists the places to stand to fix the ones that fail. It writes `quality.json` for a program and one self-contained page, `scan_check.html`, that works offline on a phone, tablet or PC.
 
-The requirement is a strict bound on gaps: **user-specified spacing `s` (default 5 cm) with 0 empty sub-cells allowed per `4s × 4s` surface patch** (guaranteeing every surface point lies within $\le \sqrt{2}\,s = 7.1\text{ cm}$ of a sample on axis-aligned surfaces; worst-case empty circle diameter $\le 2\sqrt{2}\,s \approx 14.1\text{ cm}$).
+**The requirement.** A 20 cm surface patch passes only if every one of its sixteen 5 cm cells holds a point (`s = 5 cm`, no empty cell allowed). Every point of a passing patch then lies within √2·s = 7.1 cm of a sample. The rule is strict: what passes is right, but much of what fails is fine, so the percentage is a lower bound (see Validation).
 
-## Offline action & evaluation pages
+## Results (s = 5 cm, building surface only)
 
-| Scan | Page | Result (`s = 5 cm`, strict 0-gap, building only) |
+| Scan | Page | Result |
 |---|---|---|
-| Institute floor, 24-min walk | [`out/institutGesamt/scanq/scan_check.html`](out/institutGesamt/scanq/scan_check.html) | **86.3%** of 3,092.8 m² passes (`R = 3.5 m` auto-calibrated); 10 priority stops (+3.19%) + 3 openings, 0.0 m² false tilted |
-| Virtual 3D office (3-pass 2D + 3D + CDF) | [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) | **73.4% → 89.7% → 96.3%** full-building 3D GT (`≤ 5 cm`, building hits only); per-patch validation **≤ 0.03% false-pass rate** at `≤ 7.1 cm` |
+| Institute floor, 24 min walk | [`out/institutGesamt/scanq/scan_check.html`](out/institutGesamt/scanq/scan_check.html) | **87.0 %** of 3,076 m² passes. 12 priority places are expected to add 115 m² (44 m² of that is a hallway behind a glass door, outside the institute), plus 3 openings not walked into |
+| Office, 3 min walk | [`out/20260827172211/scanq/scan_check.html`](out/20260827172211/scanq/scan_check.html) | **70.3 %** of 479 m² passes; 8 priority places |
+| Virtual office, 3 passes | [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) | True coverage **73.8 % → 90.3 % → 96.3 %** of 706.7 m², following the list |
 
-GitHub shows HTML files as source code. To view one, download it ("Download raw file") and open it in Chrome, Edge, Firefox, or Safari. Nothing is loaded from the internet. `quality.json` next to each scan page holds the same numbers for programmatic use.
+GitHub shows HTML files as source code. To view a page, download it ("Download raw file") and open it in Chrome, Edge, Firefox or Safari. Nothing is loaded from the internet.
 
-### Using `scan_check.html`
+## What the page shows
 
-- **Navigation:** drag to pan, scroll/pinch to zoom at cursor, double-click to zoom in, arrow keys / `+` `−` `0` / `Esc` over the map.
-- **Tab "Where to go":**
-  - **Top summary:** current quality %, live **projected quality %** from remaining stops (automatically recalculates in-scope % when out-of-scope places are dismissed and tracks `✓ Rescanned` progress), and priority vs. hidden minor touch-up count.
-  - **Collapsible floating Map Legend (top-left):** walkable floor (blue), unvisited indoor floor (orange), window / outdoor space (pale blue-green), furniture / obstacles (sand), walls / blocked (dark grey), unobserved (light grey), walk (green line), and decluttered numbered action pins. Automatically switches to the 5-color spacing scale on Tab 2.
-  - **Priority list & ROI sort:** reachable stops are ranked by damped efficiency `gain / (walk + d_stop)` (with a toggle to sort by largest m²); low-impact minor touch-ups are collapsed by default. Clicking a place highlights its failing patches in yellow and separates **Status** (`✓ Rescanned`, `Missed`) from **Skip** exclusion labels (`labels_<scan>.json`).
-  - **General scanning recommendations:** auto-derived from the sensor specs and where/why surfaces failed.
-- **Tab "Surface quality":**
-  - Per-class quality breakdown (walls, floor, ceiling, tilted flat, edges; table tops, clutter; failing outside surface) with count/map switches and a gap-tolerance sensitivity toggle (default **0**: strict).
-  - **Presumed & unseen overlays** (not counted as missed): obstacles footprint, **presumed floor** under obstacles, **presumed wall** behind obstacles (which may hide a wall, window, or recess), unseen wall, and openings.
+- **Where to go:** the places to stand, ranked by expected gain per walking distance (with a fixed cost per stop); priority places first, minor ones folded away. Tapping a place shows the failing surface it would fix. Places can be marked as rescanned or dismissed (for example a hallway outside the scope); the projected percentage follows.
+- **Surface quality:** the share that passes per surface class (walls, floor, ceiling, tilted, edges), with switches for what is counted and shown, and the wall and floor hidden behind furniture, shown as "presumed wall" and "presumed floor" and not counted.
+- **Scanning tips** derived from where and why surfaces failed.
 
 ## How it works
 
-1. **Incremental patch store (`scanq/store.py`).** Each LiDAR point gets its own SLERP-interpolated pose and updates a 10 cm OctoMap and a `g = 4s` (default 20 cm) `PatchStore` keeping running moments, three 8×8 axis bitmasks, and closest viewing range across 64 directions. No points are kept; updates are O(1) per sweep and two sessions merge exactly.
-2. **Strict gap measure & overlap-only dedup (`scanq/quality.py`).** Each patch fits a local plane, drops expected sub-cells in observed free space (surface ends), subtracts only genuinely overlapping expected sub-cells between face-adjacent same-facing voxels (`E[lose] &= ~E[win]`), pools hits at each sub-cell level *before* intersecting with expected cells, and checks fill at `s/2, s, 2s, 4s`. Default `FILL_OK = 1.0` (0 empty cells allowed) guarantees every surface point lies within $\le \sqrt{2}\,s$ (`7.1 cm` at `s = 5 cm`) of a sample on axis-aligned walls/floors (with a $1/|n_{\text{dom}}|$ factor on tilted planes).
-3. **Sensor-spec prior & self-calibrated range (`scanq/sensor.py`).** Viewing limits combine a `SensorSpec` prior (`beam_deg = 2.66°` nominal, `r_min = 0.50 m`, `body_m = 0.50 m`; minimum scannable corridor width `0.75 m` for one wall / `1.00 m` for both opposing walls; empirical handheld prior `3.44 m` at 5 cm) with default `--range auto` self-calibration from the scan's own planar patches (`share_ok = 0.80`).
-4. **Building vs. obstacles (`scanq/shell.py`).** Uses signed patch normals (`|n_z| > 0.90` for horizontal floor/ceiling/tops, `|n_z| < 0.35` for vertical walls), local floor height, neighbour classes, and a normal-coherent indoor sheet filter for real tilted architectural surfaces (≥ 1.0 m²; routing 90° corner seams to `edge` and scattered scraps to `clutter`). Furniture and clutter are excluded by default (`--things` counts them). Wall/floor occluded behind obstacles is estimated separately as **presumed wall / floor**.
-5. **Collision-free C-space & outdoor filtering (`scanq/grid.py`, `scanq/plan.py`).** Obstacles in `0.30–band_hi` m above the local floor (catching chairs and low tables; local `floor_z_xy` adapts automatically to ramps/split-levels) are eroded by `body_m` so every standpoint and walking path stays in collision-free C-space. Cut-off spaces require both **floor support (`≥ 20%`) and overhead ceiling support (`≥ 15%`)** on indoor scans, excluding both upper-floor and ground-floor outdoor windows.
-6. **ROI-damped set cover (`scanq/plan.py`, `scanq/assess.py`).** Hierarchical line-of-sight tests (`REACH → CUT → AIR → UNK`) find standpoints within `[r_min, R(s)]` and `≤ 60°` incidence; greedy set cover ranks reachable stops by `expected_gain / (walk_m + d_stop)`.
+1. **Patch store** (`scanq/store.py`). Each point updates a 20 cm patch: running moments, three 8×8 bit masks of which cells hold points, and the closest viewing range per direction. No points are kept, so two sessions merge exactly.
+2. **Quality** (`scanq/quality.py`). Each patch fits a plane, drops cells a laser ray passed through (the surface ends there), and checks that every remaining 5 cm cell holds a point.
+3. **Viewing range** (`scanq/sensor.py`). The ring spacing of the 16-ring sensor gives 1.08 m at 5 cm for a still sensor. The tilted scanner carried at walking pace fills in between its rings: a factor of 3.2, measured on the institute scan, gives **R = 3.44 m**. If the scan's own data shows a shorter range, the tool uses that and says so. The factor was measured at 5 cm only, so for another spacing the page warns that R is extrapolated. The minimum range is 0.5 m.
+4. **Building or furniture** (`scanq/shell.py`). Rules on the surface normal, the height above the floor and the neighbouring patches. Furniture and clutter are left out by default (`--things` counts them).
+5. **Where one can stand** (`scanq/grid.py`). Obstacles count from 0.3 m to 2.0 m above the floor, so chairs and low tables block, and the free floor is shrunk by half the body width (0.5 m body). Places and paths stay on what is left. Surface seen only through a window, with no floor in front of it, is outside and not counted.
+6. **Places** (`scanq/plan.py`). For every free floor cell, the failing patches it views within 0.5 m to R, under 60°, with a free line of sight. A place is credited only with surface it sees within range for the first time, or from at least a quarter closer than before; 95 % of that area for flat surface and 80 % for edges is counted as fixed (rates measured on the institute scan). A second look from the same distance is not planned: such surface is reported as "seen before, no closer spot". Places are chosen greedily by gain / (walk + 5 m).
 
-## Virtual 3D office ground-truth benchmark
+## Validation
 
-Interactive 3-pass 2D + 3D WebGL + CDF viewer: [`out/virtual_office/virtual_office_eval.html`](out/virtual_office/virtual_office_eval.html) (generated by `experiments/export_sim_3d.py` & `experiments/sim_scan.py`).
+**Virtual office** (`experiments/sim_scan.py`, `experiments/export_sim_3d.py`). A furnished 18 × 12 m office wing, scanned by a simulated version of the same sensor (16 rings, the tilt measured on the institute walk, 5 mm noise), so the true distance from every surface point to the nearest sample is known.
 
-`experiments/sim_scan.py` simulates the 16-ring Raven LiDAR via Open3D `RaycastingScene` (matching `institutGesamt`'s handheld tilt `54° ± 10°`) in a furnished 18 m × 12 m × 3.0 m office wing (`691.8 m²` strictly exposed accessible building GT + `112.2 m²` locked room S3 = `804.0 m²` full building; 2 sloped soffits `10.0 m²`, 0.42–0.45 m chairs/coffee table, 2nd-floor windows + exterior facades, `0.65 m` narrow nook; building-surface LiDAR hits only for GT distances):
+- **Following the list:** after the first walk 73.8 % of the building surface is truly within 5 cm of a point. After the 8 priority places (98 s) it is 90.3 %, and after the 3 stops that remain on the next list (33 s) 96.3 %.
+- **Expected gain:** an upper estimate. For the 8 priority places, 87.8 m² was expected and 67.7 m² was fixed.
+- **Per patch:** a pass is almost never wrong (0.02–0.07 % of the passed area misses 7.1 cm). A fail often is: 80–89 % of the failed area truly meets 7.1 cm, so the percentage is a lower bound, 20 points under the truth after one walk and about 4 once the space is well covered.
+- **Collisions:** no place or path enters furniture or walls (9 of 9). With the earlier rules (obstacles from 0.6 m, floor not shrunk), 3 of 11 places and 5 of 11 paths did.
+- **Presumed wall:** 7.7 m² estimated, 11.0 m² true.
 
-- **Per-patch validation (apples-to-apples on matched scanned patches):** **`≤ 0.03%` false-pass rate** at `≤ 7.1 cm (√2·s)` across all 3 passes (`0.03% / 0.01% / 0.02%`), with `83.8% → 94.1% → 96.3%` per-patch agreement at `≤ 5 cm`.
-- **3-pass closed-loop convergence vs. 100% exposed 3D mesh GT (`≤ 5 cm`):**
-  - **Pass 1 (initial):** **73.4%** GT (`76.1%` at `≤ 7.1 cm`; `63.2%` incl. locked S3); `scanq` grades `74.5%` of `462.3 m²` scanned (`R = 2.5 m`, 7 priority stops).
-  - **Pass 2 (+7 priority stops):** **89.7%** GT (`+112.8 m²`; `90.8%` at `≤ 7.1 cm`; `77.2%` incl. S3); `scanq` grades `91.0%` of `687.2 m²` scanned (`R = 3.5 m`, 1 priority stop).
-  - **Pass 3 (exhaustive: +4 stops incl. minor stops & openings):** **96.3%** GT (`96.5%` at `≤ 7.1 cm`; `82.9%` incl. S3); `scanq` grades `94.9%` of `775.0 m²` scanned (`R = 4.0 m`, 0 priority stops), sloped soffits **100.0%** GT / **100.0%** `scanq`.
-- **Presumed wall (Pass 1):** `7.7 m²` estimated vs. `9.5 m²` true furniture-occluded wall.
-- **Fair 3D collision feasibility (same `R = 2.5 m`, `r_min = 0.50 m`, exact `0.50 m` body):** **10/10 (100%)** standpoints & **7/10** paths collision-free against true 3D furniture mesh (vs. **8/11 (73%)** standpoints & **6/11 (55%)** paths with legacy 0.60 m band + un-eroded reach).
-- **Real-scan 10-branch deletion test (`institutGesamt`):** **10/10** deleted branches detected (**9/10** in top 3, **5/10** at rank #1; median precision 0.70 vs. base rate 0.05).
-- **Adversarial stress suite (`experiments/test_edge_cases.py`):** **9/9 PASS** (ground-floor windows, 2.08 m low ceiling, 5.2 m & 7.2 m tall halls, 45° rotation, sparse 8-ring fast level robot, +1.10 m split-level ramp, custom `s = 0.04 m` overlay alignment, cramped 0.70 m hallway connectivity & 0-action room).
+**Institute scan, branch deletion** (`experiments/val_branches.py`). Ten stretches of the real walk were deleted one at a time and the scan reassessed. A place on the deleted path is ranked first in 5 of 10 cases and among the first three in 9.
+
+**Regression tests:** `experiments/test_store.py` (synthetic planes and merging) and `experiments/test_edge_cases.py` (9 synthetic scenes: windows on the ground floor, low and tall ceilings, a rotated building, a level robot sensor, a split level, a custom spacing, a narrow hallway).
+
+## Limits
+
+- The gain weights and the range factor were measured on one building at 5 cm; a rescan that follows the list and a second building are the next tests.
+- Building versus furniture was checked by eye and in the virtual office, not against a labelled real scan.
+- The virtual office is a best case: a perfect trajectory, no glass, mirrors or people, and a walk about 4× faster than the real one.
+- Glass, mirrors and stacked storeys are not handled; out-of-scope places are dismissed on the page.
 
 ## Run it
 
 ```powershell
 python -m venv .venv; .venv\Scripts\pip install -r requirements.txt     # Python 3.12
 
-# Run virtual ground-truth benchmark & tests (no raw scans needed):
+# Tests and the virtual office (no scans needed):
 .venv\Scripts\python experiments/test_store.py
-.venv\Scripts\python experiments/export_sim_3d.py
 .venv\Scripts\python experiments/test_edge_cases.py
+.venv\Scripts\python experiments/export_sim_3d.py
 
-# Assess a real scan folder holding LIDAR_*.bag + recalculate_trj.txt:
+# A real scan folder holding LIDAR_*.bag + recalculate_trj.txt (RayStudio trajectory):
 $env:P1_SCANS = "<folder with the scan folders>"
-.venv\Scripts\python assess.py --scan institutGesamt             # 5 cm strict 0-gap, auto R(s), building only
-.venv\Scripts\python assess.py --scan institutGesamt --s 0.04    # any custom spacing [m]
-.venv\Scripts\python assess.py --scan institutGesamt --things    # include furniture and clutter
+.venv\Scripts\python assess.py --scan institutGesamt             # 5 cm, building only
+.venv\Scripts\python assess.py --scan institutGesamt --s 0.08    # another spacing [m]; R is extrapolated
+.venv\Scripts\python assess.py --scan institutGesamt --things    # count furniture and clutter too
 ```
 
 | File | Role |
 |---|---|
-| `assess.py` | CLI entry point |
-| `scanq/sensor.py` | `SensorSpec`, minimum scannable space widths, analytical `R(s)` & self-calibration |
-| `scanq/io.py`, `build.py`, `session.py` | ROS bag streaming (auto-detects PointCloud2 topic), SLERP deskewing, cache |
-| `scanq/store.py`, `quality.py` | Incremental/mergeable `PatchStore`, strict 0-gap spacing check, boundary deduplication |
-| `scanq/shell.py` | Signed-normal building vs. obstacle classification, coherent tilted sheets & presumed wall/floor |
-| `scanq/grid.py`, `plan.py` | Adaptive obstacle band, local floor map, eroded C-space, hierarchical LOS & ROI set cover |
-| `scanq/assess.py`, `report.py` | Full assessment, scanning tips, `quality.json` & offline `scan_check.html` |
-| `experiments/sim_scan.py`, `export_sim_3d.py`, `test_edge_cases.py`, `test_store.py` | Virtual 3D office benchmark, unified 2D+3D+CDF deliverable, 9-scenario stress suite, unit checks |
+| `assess.py` | Command line |
+| `scanq/sensor.py` | Sensor parameters, viewing range R(s), range check on the scan |
+| `scanq/io.py`, `build.py`, `session.py` | Reading the ROS bags, per-point poses, cache |
+| `scanq/store.py`, `quality.py` | Patch store, spacing check |
+| `scanq/shell.py` | Building or furniture, presumed wall and floor |
+| `scanq/grid.py`, `plan.py` | Floor map, free space for the body, line of sight, places |
+| `scanq/assess.py`, `report.py` | The whole assessment, tips, `quality.json` and `scan_check.html` |
+| `experiments/` | Virtual office, branch deletion, tests |
 
-## Limits
-
-- **Real multi-building validation pending:** real-scan gain weights (`P_FIX`, `SAME_FRAC`) were measured on one building; a follow-the-list rescan and second real building scan are next.
-- **Stacked multi-storey scans:** split-levels/ramps are handled via local `floor_z_xy`, while overlapping stacked storeys trigger a warning to split per floor.
-- **Glass, mirrors, moving people, and covered ground-floor porches:** not yet segmented automatically (handled via operator dismissal on the page).
-
-Earlier versions of this repository (October 2026, `coverage.py`) are preserved in the git history.
+Earlier versions (October 2026, `coverage.py`) are in the git history.

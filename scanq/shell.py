@@ -9,17 +9,17 @@ a thing stands on it or in front of it.
 Classes per patch:
     wall         flat, vertical                       (cupboard fronts and doors too)
     floor        flat, horizontal, at floor height
-    ceiling      flat, horizontal, above 2.2 m
+    ceiling      flat, horizontal, facing down, above sensor height (+0.12 m, at least 1.6 m)
     other_flat   flat, tilted                         (reveals, frames, sloped parts)
     edge         not flat, where two building surfaces meet (wall-floor, wall-ceiling,
                  two walls): the patch holds two planes
-    top          flat, horizontal, 0.3-2.2 m above the floor: table tops, seats, shelves
+    top          flat, horizontal, neither floor nor ceiling: table tops, seats, shelves
     clutter      not flat and not an edge: chairs, plants, cables, lamps, shelves with things
 The first five are BUILDING, the last two are THINGS.
 
 What the rules cannot tell: a cupboard front from a wall (both flat and vertical), a
-window sill, a step or a ceiling lower than 2.2 m from a table top (all flat and
-horizontal at mid height), a wall whose upper part was not scanned from a low thing.
+window sill or a step from a table top (all flat, horizontal and facing up at mid
+height), a wall whose upper part was not scanned from a low thing.
 """
 from collections import deque
 
@@ -65,7 +65,7 @@ def classify(Q, floor_z, sensor_h=1.55, F=None):
     """Class per patch using signed normal orientation, adaptive/local floor height, and
     normal-coherent sheet filtering for tilted architectural surfaces.
     Signed normal_z distinguishes ceilings (facing down, nz < -HORIZ_NZ, above sensor) from
-    table tops / shelves (facing up, nz > HORIZ_NZ) even in low-ceiling rooms (< 2.2 m).
+    table tops / shelves (facing up, nz > HORIZ_NZ), also in low-ceiling rooms.
     Tilted flat candidates (WALL_NZ <= |nz| <= HORIZ_NZ) are kept as OTHER_FLAT only when
     they form a real normal-coherent indoor sheet (>= TILT_MIN_AREA); 90-deg wall-floor/ceiling
     corner seams become EDGE and isolated/furniture fragments become CLUTTER."""

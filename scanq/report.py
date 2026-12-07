@@ -89,12 +89,12 @@ def to_json(A, path=None):
 
 
 LEVEL_RGB = ((20, 130, 60), (130, 190, 80), (245, 190, 60), (232, 120, 20), (200, 40, 60))
-# fill threshold for 0, 1 (the tool's rule), 2 and 3 empty 5 cm cells of the sixteen in a patch
+# fill threshold for 0 (the tool's rule, FILL_OK = 1.0), 1, 2 and 3 empty s cells of the sixteen in a g = 4s patch
 TOLS = (1.0, 0.9, 0.85, 0.8)
 ROWS = (("wall", "Walls", "building", 0), ("floor", "Floor", "building", 1), ("ceiling", "Ceiling", "building", 2),
         ("other_flat", "Tilted flat surfaces", "building", 3), ("edge", "Edges and corners", "building", 4),
         ("top", "Table tops and shelves", "things", 5), ("clutter", "Clutter", "things", 6),
-        ("outside", "Failing surface outside the windows", "outside", None))
+        ("outside", "Failing surface outside the windows (building and things)", "outside", None))
 OV_BITS = dict(things=1, under=2, behind=4, unseen=8, open=16)
 
 
@@ -393,11 +393,14 @@ details{margin:10px 16px 20px;font-size:13px;color:var(--mute)}summary{cursor:po
 const D=__DATA__, s=D.s, QA=D.qa, NS='http://www.w3.org/2000/svg';
 const $=id=>document.getElementById(id), svg=$('svg'), wrap=$('map'), marks=$('marks'), leaders=$('leaders'), hl=$('hl'), list=$('list');
 const fmt=v=>v>=100?Math.round(v).toLocaleString('en'):v.toFixed(1);
+// R is a 3D (slant) range: a target dz above/below the sensor is in range within sqrt(R^2 - dz^2) horizontally
+const hReach=a=>{if(!a||!a.z) return s.range_m; const sh=a.floor+s.sensor_height_m;
+ const dz=Math.max(Math.abs(a.z[0]-sh),Math.abs(a.z[1]-sh)); return Math.sqrt(Math.max(0,s.range_m*s.range_m-dz*dz));};
 for(const i of ['img0','imgb','imgq']){const e=$(i);e.setAttribute('width',D.W);e.setAttribute('height',D.H);e.setAttribute('preserveAspectRatio','none');e.style.imageRendering='pixelated';}
 const ms=(s.sensor&&s.sensor.min_space)||{r_min_m:s.r_min_m||0.5,min_one_wall_width_m:0.75,min_both_walls_width_m:1.0};
 const tolLbl=QA.tool_tol===0?'0 gaps allowed':`${QA.tool_tol} empty cell${QA.tool_tol>1?'s':''} allowed`;
 $('sub').textContent=`Required spacing ${+(s.s_req_m*100).toFixed(1)} cm (${tolLbl}) · range ${ms.r_min_m}–${s.range_m} m · min space ${ms.min_one_wall_width_m}–${ms.min_both_walls_width_m} m`+
- (s.outside_m2>0?` · ${Math.round(s.outside_m2)} m² outside windows excluded`:'')+
+ (s.outside_m2>0?` · ${Math.round(s.outside_m2)} m² building surface outside the windows excluded`:'')+
  (s.things_counted?' · furniture counted':` · ${Math.round(s.things_m2)} m² furniture/clutter excluded`);
 
 // ---------- map: pan and zoom like a web map ----------
@@ -499,6 +502,7 @@ if(window.ResizeObserver) new ResizeObserver(reflow).observe(wrap); else window.
 const k=s.deficit_by_kind;
 const parts=[['met',s.met_m2,'#2e9e5b','meets requirement'],['closer',k.closer,D.col.closer,'stand closer'],['enter',k.enter,D.col.enter,'enter a space'],
  ['explore',k.explore,D.col.explore,'not seen yet'],['blocked',k.blocked,D.col.blocked,'view blocked'],['beyond',k.beyond,D.col.beyond,'out of reach'],
+ ...(k.again?[['again',k.again,'#d9c88e','seen before, no spot '+Math.round(100*(1-s.closer_frac))+'% closer']]:[]),
  ['limit',k.limit,'#b9a26a','seen from within '+(s.range_m/2).toFixed(1)+' m, still gappy']];
 $('bar').innerHTML=parts.map(p=>`<div style="flex:${p[1]};background:${p[2]}"></div>`).join('');
 $('bkdsum').innerHTML=`<span>${fmt(s.met_m2)} m² met · ${fmt(s.deficit_m2)} m² failing</span><b>Breakdown ▾</b>`;
@@ -533,8 +537,8 @@ else $('recs').style.display='none';
 // Kept in the browser, written to labels_<scan>.json with "Save labels". Positions are in scan coordinates,
 // so a label still finds its place when the scan is assessed again and the numbering changes.
 const LAB=[['missed','Missed'],['done','Rescanned'],['outside','Outside'],['glass','Behind glass'],['closed','No access'],['unwanted','Not wanted'],['wrong','Nothing there']];
-const LABN=Object.fromEntries(LAB), KEY='labels-'+s.scan;
-let st={labels:{},added:[]}; try{const o=JSON.parse(localStorage.getItem(KEY)||'null'); if(o&&o.labels&&o.added) st=o;}catch(e){}
+const LABN=Object.fromEntries(LAB), KEY=`labels-${s.scan}-s${Math.round(s.s_req_m*1000)}mm-${s.things_counted?'things':'building'}-fill${s.fill_ok??1}`;
+let st={labels:{},added:[]}; try{const o=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('labels-'+s.scan)||'null'); if(o&&o.labels&&o.added) st=o;}catch(e){}
 const relabeled={};
 for(const [id,l] of Object.entries(st.labels)){
  const pool=D.items.concat(st.added);
@@ -557,8 +561,9 @@ function visibleItems(){
  const kindOrd={closer:0,enter:1,explore:2,added:3};
  return base.slice().sort((a,b)=>{
   const pm=(isMinor(a)?1:0)-(isMinor(b)?1:0); if(pm) return pm;
-  const ko=(kindOrd[a.kind]??9)-(kindOrd[b.kind]??9); if(ko) return ko;
-  if(sortMode==='roi'){const ra=a.roi??-1, rb=b.roi??-1; if(ra!==rb) return rb-ra;}
+  // ROI exists only for reachable stops, so "Best ROI" groups by kind; "Largest m²" ranks all places by gain
+  if(sortMode==='roi'){const ko=(kindOrd[a.kind]??9)-(kindOrd[b.kind]??9); if(ko) return ko;
+   const ra=a.roi??-1, rb=b.roi??-1; if(ra!==rb) return rb-ra;}
   return (b.gain??-1)-(a.gain??-1);
  });
 }
@@ -579,7 +584,7 @@ function draw(){
  const visPct=effTot>0?100*visGain/effTot:0;
  const projPct=Math.min(100,curPct+visPct);
  const t1Sub=exclArea>0||doneGain>0
-  ?`of ${fmt(effTot)} m² in-scope`+(exclArea>0?` (${fmt(exclArea)} m² excluded)`:'')+(doneGain>0?` (+${fmt(doneGain)} m² rescanned)`:'')
+  ?`of ${fmt(effTot)} m² in-scope`+(exclArea>0?` (${fmt(exclArea)} m² excluded)`:'')+(doneGain>0?` (incl. +${fmt(doneGain)} m² expected from places marked rescanned; reassess to measure)`:'')
   :`of ${fmt(s.surface_m2)} m² ${s.things_counted?'surface':'building surface'} meets it`;
  const openNote=nOpenings>0?` (${nPrioStops} stops + ${nOpenings} openings)`:'';
  $('tiles').innerHTML=
@@ -592,7 +597,9 @@ function draw(){
  for(const b of $('sortbar').children) b.className=b.dataset.sort===sortMode?'on':'';
  const cs=all().find(i=>i.id===sel);
  if(cs&&cs.pts){let d=''; const q=D.cpx; for(let i=0;i<cs.pts.length;i+=2) d+=`M${cs.pts[i]} ${cs.pts[i+1]}h${q}v${q}h${-q}z`;
-  hl.innerHTML=`<circle cx="${cs.x}" cy="${cs.y}" r="${D.rpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="2" stroke-dasharray="7 6" vector-effect="non-scaling-stroke" opacity=".85"/>`+
+  const rh=hReach(cs), rhpx=D.rpx*rh/s.range_m;
+  hl.innerHTML=`<circle cx="${cs.x}" cy="${cs.y}" r="${D.rpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="2" stroke-dasharray="7 6" vector-effect="non-scaling-stroke" opacity=".85"><title>${s.range_m} m range (3D), for surfaces at sensor height</title></circle>`+
+   (rh<0.95*s.range_m?`<circle cx="${cs.x}" cy="${cs.y}" r="${rhpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="1.5" stroke-dasharray="2 4" vector-effect="non-scaling-stroke" opacity=".85"><title>${rh.toFixed(1)} m horizontal reach for this place's highest/lowest targets</title></circle>`:'')+
    `<path d="${d}" fill="#ffe600" stroke="#5b4300" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;}
  for(const a of vis) if(a.tx!=null&&sel!==a.id){const l=document.createElementNS(NS,'line');
   for(const [n,v] of [['x1',a.x],['y1',a.y],['x2',a.tx],['y2',a.ty],['stroke',D.col[a.kind]],['stroke-width',isMinor(a)?1.5:2.5],['stroke-dasharray','6 5'],['vector-effect','non-scaling-stroke'],['opacity',off(a)?.25:isMinor(a)?.5:.9]]) l.setAttribute(n,v);
@@ -611,7 +618,7 @@ function draw(){
   if(a.opening){what='Opening not walked into'; more.push(`${a.opening} m wide, ${fmt(a.beyond)} m² unseen behind`);}
   if(isMinor(a)) quiet.push('minor');
   if(a.types&&a.types.length) more.push('mostly '+a.types.slice(0,2).map(t=>t[0]).join(' and '));
-  if(a.z){const lo=a.z[0]-a.floor, hi=a.z[1]-a.floor; more.push(`${Math.max(0,lo).toFixed(1)}–${hi.toFixed(1)} m high`);}
+  if(a.z){const lo=a.z[0]-a.floor, hi=a.z[1]-a.floor, rh=hReach(a); more.push(`${Math.max(0,lo).toFixed(1)}–${hi.toFixed(1)} m high`+(rh<0.95*s.range_m?` (in range within ${rh.toFixed(1)} m horizontally)`:''));}
   if(a.clr!=null) quiet.push(`${a.clr.toFixed(2)} m clr`);
   if(a.roi!=null) quiet.push(`ROI ${a.roi.toFixed(2)}`);
   const walkHtml=a.walk!=null?`<span class="walkb">· ${a.walk} m walk</span>`:'';
@@ -664,13 +671,15 @@ $('save').onclick=()=>{
  const u=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'})), l=document.createElement('a');
  l.href=u; l.download='labels_'+s.scan+'.json'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000);
  const n=out.places.filter(p=>p.labels.length).length;
- $('saved').textContent=`Saved labels_${s.scan}.json: ${n} of ${out.places.length} places labelled, ${out.added.length} added. Put the file in the scan's result folder.`;};
+ $('saved').textContent=`Saved labels_${s.scan}.json: ${n} of ${out.places.length} places labelled, ${out.added.length} added. Keep it with the scan's results; assess.py does not read it back yet, so dismissals change this page only.`;};
 const nCells=(QA.n_side||4)*(QA.n_side||4), gCm=QA.g_cm||+(400*s.s_req_m).toFixed(1), sCm=+(100*s.s_req_m).toFixed(1);
 $('foot').textContent=`A ${gCm} cm patch meets ${sCm} cm when `+
  (QA.tool_tol===0?`every one of its ${nCells} ${sCm} cm cells holds a point (0 gaps allowed). `:
   `at most ${QA.tool_tol} of its ${nCells} ${sCm} cm cells has no point. `)+
- `A place is credited with the failing patches it views from ${ms.r_min_m}–${s.range_m} m (${s.range_source||'spec'}), under ${s.max_incidence_deg}°, with a free line of sight and a collision-free C-space path. `+
- `Expected gain: about ${Math.round(10*s.p_fix.flat)} in 10 flat patches were fixed once seen within range for the first time or closer than before; a second pass from the same distance counts for ${Math.round(100*s.same_frac)}%. `+
+ `A place is credited with the failing patches it views from ${ms.r_min_m}–${s.range_m} m (${s.range_source||'spec'}), under ${s.max_incidence_deg}°, with a free line of sight; reachable stops and paths stay clear of mapped ${s.floor.band?s.floor.band.join('–'):'0.3–2.0'} m obstacles. `+
+ `Expected gain counts ${Math.round(100*s.p_fix.flat)}% of the failing flat area a place sees within range for the first time, or from at least ${Math.round(100*(1-s.closer_frac))}% closer than before (${Math.round(100*s.p_fix.edge)}% for edges; rates measured on one building). `+
+ (s.second_look?`A second look from the same distance counts for ${Math.round(100*s.same_frac)}% of that. `:
+  `A second look from the same distance is not counted${s.deficit_by_kind.again>0?`: ${fmt(s.deficit_by_kind.again)} m² seen before with no closer spot is left off the list`:''}. `)+
  (s.things_counted?'':`Building only: walls, floor, ceiling and edges; furniture and clutter (sand-coloured) are excluded. `)+
  (s.closer_not_listed_m2>0?`${fmt(s.closer_not_listed_m2)} m² more lies in scattered bits too small to list. `:'')+
  `Tap a place to inspect its target patches or dismiss it with a label. Sensor ${s.sensor_height_m} m above floor; ${s.floor.reachable_m2} m² reachable (${s.floor.standable_m2||s.floor.reachable_m2} m² C-space), ${s.floor.cut_off_m2} m² cut off.`+
@@ -708,7 +717,8 @@ function buildQ(){
  `<div class="mut" style="margin-top:6px">The map shows the worst patch at each spot among the surfaces switched on. Floor and ceiling lie on top of each other; show one at a time.</div></div>`+
  `<div class="box"><h3>Why the building fails (tool's setting)</h3><div class="mut">`+
  `${fmt(s.deficit_m2)} m² fails: ${fmt(s.deficit_never_seen_close_m2)} m² was never seen from within ${s.range_m} m, ${fmt(s.deficit_seen_close_m2)} m² was and fails all the same.<br>`+
- `Stand closer ${fmt(kd.closer)} · enter a space ${fmt(kd.enter)} · not seen yet ${fmt(kd.explore)} · view blocked ${fmt(kd.blocked)} · out of reach from the floor ${fmt(kd.beyond)} · seen from within ${s.range_m/2} m and still gappy ${fmt(kd.limit)} m². `+
+ `Stand closer ${fmt(kd.closer)} · enter a space ${fmt(kd.enter)} · not seen yet ${fmt(kd.explore)}`+
+ (kd.again?` · seen before and no spot views it ${Math.round(100*(1-s.closer_frac))}% closer ${fmt(kd.again)}`:'')+` · view blocked ${fmt(kd.blocked)} · out of reach from the floor ${fmt(kd.beyond)} · seen from within ${(s.range_m/2).toFixed(1)} m and still gappy ${fmt(kd.limit)} m². `+
  `The places on "Where to go" deal with the first three.</div></div>`+
  `<div class="box"><h3>Not in the numbers: presumed &amp; unseen</h3>${hid}`+
  `<div class="mut" style="margin-top:6px">Wall cells without points between the floor and the top of the wall seen above them. "Presumed wall": an obstacle stands within 1 m in front (could also hide a window or recess). Openings: a ray passed through.</div></div>`+

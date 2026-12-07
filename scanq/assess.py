@@ -7,17 +7,30 @@ from scipy import ndimage
 from . import grid, plan, quality, shell
 from .sensor import RAVEN, SensorSpec, calibrate_range
 
-KIND_NAMES = ("closer", "enter", "explore", "no_floor", "blocked", "beyond")
+KIND_NAMES = ("closer", "enter", "explore", "no_floor", "blocked", "beyond", "again")   # index = plan code
 
 # Backward-compatible lookup (now derived from RAVEN.effective_range(s) by default).
 R_OF_S = {s: RAVEN.effective_range(s) for s in (0.025, 0.05, 0.10)}
 LIMIT_FRAC = 0.5
 # What a view of a failing patch is worth: the share expected to meet the requirement
-# afterwards. Measured on these two scans, not on other buildings.
+# afterwards. Measured on institutGesamt under the strict rule at the tool's R = 3.44 m
+# (experiments/gain.py fit -> gain_institutGesamt.json), rounded to 0.05: a first view within R
+# fixes 93.8 % of flat building surface, 80.2 % of edges, 77.3 % of table tops, 53.1 % of clutter.
+# A second view from the same range that doubles the points fixes 65.3 % of flat surface,
+# 0.70 of a first view (SAME_FRAC). Not measured on other buildings.
 CLOSER_FRAC = 0.75
-P_FIX = dict(flat=0.9, edge=0.85, top=0.8, clutter=0.4)
+P_FIX = dict(flat=0.95, edge=0.8, top=0.8, clutter=0.55)
 P_FIX_CLASS = np.array([P_FIX["flat"]] * 4 + [P_FIX["edge"], P_FIX["top"], P_FIX["clutter"]])   # by shell class
-SAME_FRAC = 0.4
+SAME_FRAC = 0.7
+# Second looks are not planned (P1 decision, 07.12). A failing patch already seen within R is
+# planned only from floor that views it closer than before; with none it is reported as "again".
+# Why: SAME_FRAC was measured only on patches whose points a later pass doubled, nothing makes a
+# stop double them, and without a memory of earlier looks the credit kept sending the operator
+# back to spots already walked (virtual office, after Pass 3: a stop at exactly the spot visited
+# in Pass 3, aimed at the same surface). P2: count earlier passes per patch, credit a second look
+# once, and set SECOND_LOOK = True to plan them again (the code path in plan.actions is kept).
+SECOND_LOOK = False
+PLAN_SAME_FRAC = SAME_FRAC if SECOND_LOOK else 0.0
 TYPE_NAMES = shell.CLASS_NAMES      # wall, floor, ceiling, other_flat, edge | top, clutter (things)
 
 
@@ -44,21 +57,23 @@ def _recommendations(s_req, R, spec, summary, acts, by_class):
             f"walk into room corners and all the way to corridor ends instead of scanning from doorways."
         )
     if seen_share >= 0.35:
+        # rates measured on institutGesamt (experiments/gain_institutGesamt.json, "building, stale")
         recs.append(
-            f"{round(100*seen_share)}% of failing area was already seen within {R:g} m yet still had gaps: "
-            f"walk slightly slower (~0.5–0.8 m/s) and tilt gently so laser rings sweep across the surface."
+            f"{round(100*seen_share)}% of failing area was already seen within {R:g} m and still has gaps: "
+            f"next time come at least a quarter closer, or pass it twice. On the test building a closer "
+            f"view fixed 88% of such surface, and a second pass 65% where it doubled the points."
         )
     ceil_def = by_class["ceiling"]["m2"] * (1.0 - by_class["ceiling"]["met_pct"] / 100.0)
     if ceil_def / defi >= 0.20:
         recs.append(
             f"Ceilings account for ~{round(100*ceil_def/defi)}% of the deficit: "
-            f"in tall rooms or wide corridors, angle the scanner slightly higher or pause briefly."
+            f"in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view."
         )
     edge_def = by_class["edge"]["m2"] * (1.0 - by_class["edge"]["met_pct"] / 100.0)
     if edge_def / defi >= 0.10:
         recs.append(
             f"Wall/ceiling/floor corners account for ~{round(100*edge_def/defi)}% of the deficit: "
-            f"linger half a second when turning corners."
+            f"turn the scanner towards them as you pass."
         )
     if summary["floor"]["openings"] > 0 or summary["floor"]["cut_off_m2"] >= 5.0:
         recs.append(
@@ -101,9 +116,9 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
     t1 = time.time()
     Q = quality.evaluate(B["store"], max_inc_deg=max_inc_deg, G=G, fill_ok=fill_ok)
     tq += time.time() - t1
-    F = grid.floor_map(G, floor_z, B["traj"], radius, body_m=spec.body_m, ceil_z=ceil_z, sensor_h=sensor_h)
+    F = grid.floor_map(G, floor_z, B["traj"], radius, body_m=spec.body_m, ceil_z=ceil_z)
     # analysis domain: patches within `radius` of the walk (of the lattice trajectory)
-    Fd = F["domain"] if lattice_traj is None else grid.floor_map(G, floor_z, ltraj, radius, body_m=spec.body_m, ceil_z=ceil_z, sensor_h=sensor_h)["domain"]
+    Fd = F["domain"] if lattice_traj is None else grid.floor_map(G, floor_z, ltraj, radius, body_m=spec.body_m, ceil_z=ceil_z)["domain"]
     ij = np.floor(Q["centre"][:, :2] / G["res"]).astype(np.int64) - G["gl"][:2]
     ok = ((ij >= 0) & (ij < np.array(Fd.shape))).all(1)
     indom = np.zeros(len(ij), bool)
@@ -129,15 +144,25 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
     el = el_range(B["el_hist"])
     t2 = time.time()
     S, V = plan.standpoints(Q, idx, F, G, R, max_inc_deg, el, sensor_h, cell, Rt=Rt, r_min=spec.r_min)
-    kind = plan.classify(S, V)
+    kind = plan.classify(S, V)          # best floor with any view within R (also decides outside)
+    if not SECOND_LOOK:
+        # plan a seen patch only from floor that views it closer than before (S["Vc"]); with no
+        # such floor it is AGAIN: seen as close, only a repeat look is left (reported, not planned)
+        planned = (plan.CLOSER, plan.ENTER, plan.EXPLORE)
+        kind_c = plan.classify(S, S["Vc"])
+        pl, use = np.isin(kind, planned), np.isin(kind_c, planned)
+        kind = np.where(pl & use, kind_c, kind).astype(np.int8)
+        kind[pl & ~use] = plan.AGAIN
     area = Q["area"]
     p_fix = P_FIX_CLASS[cls[idx]]
     acts, covered = plan.actions(S, V, area[idx] * p_fix, kind, Q["centre"][idx], min_gain,
-                                 same_frac=SAME_FRAC, d_stop=d_stop)
+                                 same_frac=PLAN_SAME_FRAC, d_stop=d_stop)
     tp = time.time() - t2
-    # Outside: deficient surfaces whose only viewing positions have no floor under them
-    # (the next building seen through a window). Not part of the scan's job: taken out of
-    # the surface total and the deficit, reported on their own.
+    # Outside: deficient surfaces whose only viewing positions within R have no floor under
+    # them (the next building seen through a window). Not part of the scan's job: taken out of
+    # the surface total and the deficit, reported on their own. This depends on R, so it holds
+    # only while R stays at one stop's reach (calibrate_range caps it at the spec prior):
+    # anything outside that is closer than R to indoor floor still counts as building.
     outside = np.zeros(len(area), bool)
     outside[idx[kind == plan.NO_FLOOR]] = True
     if not things:
@@ -196,6 +221,8 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
         warnings.append(f"Trajectory spans {traj_z_span:.1f} m vertically (possible multi-storey overlap): split by storey for exact floor maps.")
     if range_source == "auto-calibrated" and abs(R - spec.effective_range(s_req)) >= 0.7:
         warnings.append(f"Self-calibrated range R={R:g} m differs from nominal handheld spec {spec.effective_range(s_req):g} m (different speed, tilt, or sensor).")
+    if abs(s_req - 0.05) > 1e-6:
+        warnings.append(f"R = {R:g} m for {100*s_req:g} cm is extrapolated: the walking/tilt gain (x{spec.motion_gain:g}) was measured at 5 cm only.")
     summary = dict(
         scan=B["scan"], s_req_m=s_req, fill_ok=fill_ok, range_m=R, range_source=range_source, r_min_m=spec.r_min,
         max_incidence_deg=max_inc_deg, d_stop_m=d_stop, sensor=spec.to_dict(),
@@ -226,7 +253,7 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
         presumed=dict(presumed_wall_m2=round(Hd["wall_behind_things_m2"], 1),
                       presumed_floor_m2=round(Hd["floor_under_things_m2"], 1),
                       unseen_wall_m2=round(Hd["wall_not_seen_m2"], 1)),
-        p_fix=P_FIX, closer_frac=CLOSER_FRAC, same_frac=SAME_FRAC,
+        p_fix=P_FIX, closer_frac=CLOSER_FRAC, same_frac=PLAN_SAME_FRAC, second_look=SECOND_LOOK,
         outside_m2=round(out_m2, 1),
         achieved_pct={f"{int(round(100 * l * 10)) / 10:g} cm": round(100 * float(area[inside & (Q['achieved'] == l)].sum()) / max(tot, 1e-9), 1)
                       for l in Q["levels"]},

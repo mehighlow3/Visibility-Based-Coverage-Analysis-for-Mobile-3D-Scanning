@@ -29,6 +29,9 @@ KINDS = ("closer", "enter", "explore")
 REACH, CUT, UNK, AIR = 1, 2, 3, 4
 # patch classes, in order of precedence: what is known beats what is not
 CLOSER, ENTER, EXPLORE, NO_FLOOR, BLOCKED, BEYOND = 0, 1, 2, 3, 4, 5
+# AGAIN: seen within R before, and no floor views it closer than before; only a repeat look from
+# the same distance is left. Set by assess.py when second looks are not planned (SECOND_LOOK = False).
+AGAIN = 6
 
 
 def stand_cells(F, cell=0.20):
@@ -145,6 +148,8 @@ def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20
     area: what a target is worth (expected area fixed by a full view).
     same_frac: if given, a view that is within R but not within the target's own limit
     (S["Vc"]) is worth this fraction of a full view, and leaves the rest to be claimed.
+    same_frac=0 (P1 default since 07.12): only views within the target's own limit count, and an
+    action's targets are only the ones it views that way.
     d_stop: fixed stop/scan overhead [m equivalent] for ROI efficiency scoring on reachable
     cells: score = gain / (walk_m + d_stop). Set d_stop=None for pure gain maximisation.
     Each action carries t (indices of its targets) and t_full (viewed within their limit)."""
@@ -182,7 +187,8 @@ def actions(S, V, area, kind, centre, min_gain=1.0, zone_m=0.6, max_per_kind=(20
             z = z[cells[z] & ((zi.ravel() - bi) ** 2 + (zj.ravel() - bj) ** 2 <= zr ** 2)]
             vis = np.asarray(V[z].sum(0)).ravel() > 0
             full = np.asarray(Vc[z].sum(0)).ravel() > 0
-            got = vis & (w > 0)
+            # with no credit for a repeat view (a == 0) a target seen only from as close is not claimed
+            got = (full if a == 0.0 else vis) & (w > 0)
             wg = w[got] * np.where(full[got], 1.0, a)
             g = float(wg.sum())
             tc = (centre[got] * wg[:, None]).sum(0) / max(g, 1e-9)

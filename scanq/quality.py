@@ -179,6 +179,7 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
 
     n_exp = E.reshape(N, -1).sum(1)
     fills = np.zeros((N, 4))
+    n_exp_lv = np.zeros((N, 4), np.int32)          # expected cells per level (for diagnostics)
     levels = []
     k = 1
     for li in range(4):
@@ -188,7 +189,8 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
         # Pool H at level k BEFORE intersecting with Ek so hits in a neighbouring sub-cell
         # of the same k*s cell (e.g. across a voxel boundary or tilted plane) are not dropped.
         Hk = H.reshape(N, nb // k, k, nb // k, k).any(axis=(2, 4)).reshape(N, -1) & Ek
-        fills[:, li] = Hk.sum(1) / np.maximum(Ek.sum(1), 1)
+        n_exp_lv[:, li] = Ek.sum(1)
+        fills[:, li] = Hk.sum(1) / np.maximum(n_exp_lv[:, li], 1)
         levels.append(g * k / nb)
         k *= 2
     levels = np.array(levels)
@@ -202,7 +204,7 @@ def evaluate(store, n_min=3, n_min_nb=20, max_inc_deg=60.0, G=None, fill_ok=FILL
     keep = cand & (n_exp >= MIN_EXPECTED)
 
     out = dict(row=rows, ijk=ijk, n=n_own, centre=np.where((n_own >= 1)[:, None], c_own, pc),
-               normal=normal, planar=planar, dom=dom, n_exp=n_exp, fills=fills, hitmask=H,
+               normal=normal, planar=planar, dom=dom, n_exp=n_exp, fills=fills, n_exp_lv=n_exp_lv, hitmask=H,
                achieved=achieved, area=area, sigma=sigma, two_sided=two_sided,
                r_best=r_best, r_min=r_min, cos_best=cos_best, density=n_own / np.maximum(area, 1e-9))
     out = {k: v[keep] for k, v in out.items()}

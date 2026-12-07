@@ -5,9 +5,10 @@
 1. merge(A, B) equals the store built from A's and B's points together.
 2. A plane sampled on a regular grid of spacing d (with 4 mm jitter) satisfies the strict
    0-gap rule (every s x s cell occupied, guaranteeing max point-to-sample distance <= sqrt(2)*s):
-   it never passes at s < d, and passes at coarse sizes <= 2.9*d (note: strict FILL_OK=1.0 is
-   a conservative sufficient condition, so a jittered 4 cm grid can still leave occasional empty
-   5 cm cells depending on grid phase).
+   it never passes at s < d, and passes at coarse sizes <= 2.9*d. plane_points lays the grid at
+   ~31 deg in-plane to the lattice; a rotated 4 cm square grid leaves empty circles up to 5.7 cm
+   across, so the strict rule (sufficient, not necessary) fails 26-29 % of it at 5 cm on
+   axis-aligned planes. Axis-aligned grids (test 3) pass.
 3. A clean 3.5 cm grid on a mid-cell wall, exact 0.20 m boundary wall, 30-deg rotated wall,
    and 30-deg tilted soffit passes at >= 99% at s = 5 cm and recovers true surface area within 2%.
 4. A plane sampled densely along lines that are far apart (the ring pattern of a
@@ -67,8 +68,9 @@ def test_spacing():
     for normal, off in (((0, 0, 1), 0.07), ((0, 0, 1), 0.2), ((1, 0, 0), 0.01), ((0.5, 0.86, 0), 0.33), ((0.4, 0.3, 0.85), 0.11)):
         for d in (0.02, 0.04, 0.08):
             sh, dens = graded(plane_points(normal, off, d, d, jitter=0.004))
-            # With strict FILL_OK=1.0 (0 empty sub-cells), 4 mm Gaussian jitter on a tilted
-            # plane leaves ~5-6% of boundary patches with 1 empty cell at 2.5x spacing.
+            # The grid is rotated ~31 deg in-plane against the lattice: a 4 cm grid then leaves
+            # some 5 cm cells empty (26-29 % of the area fails at 5 cm on axis-aligned planes),
+            # so "resolved" means > 90 % of the area and the finest level may be up to 2.5x d.
             ok = [l for l in sh if sh[l] > 0.90]
             print(f"2. normal {normal}, offset {off}: grid {100*d:g} cm ({dens:5.0f} pts/m2) -> resolved at "
                   f"{[f'{100*l:g}' for l in ok]} cm   " + " ".join(f"{100*l:g}:{sh[l]:.2f}" for l in sh))

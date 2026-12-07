@@ -1,0 +1,2227 @@
+{
+ "scan": "institutGesamt",
+ "s_req": 0.05,
+ "near_m": 1.0,
+ "full": {
+  "scan": "institutGesamt",
+  "s_req_m": 0.05,
+  "fill_ok": 1.0,
+  "range_m": 3.44,
+  "range_source": "auto-calibrated, capped at spec",
+  "r_min_m": 0.5,
+  "max_incidence_deg": 60.0,
+  "d_stop_m": 5.0,
+  "sensor": {
+   "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+   "n_rings": 16,
+   "beam_deg": 2.66,
+   "r_min_m": 0.5,
+   "max_range_m": 15.0,
+   "max_inc_deg": 60.0,
+   "motion_gain": 3.2,
+   "body_m": 0.5,
+   "min_space": {
+    "r_min_m": 0.5,
+    "body_width_m": 0.5,
+    "min_one_wall_width_m": 0.75,
+    "min_both_walls_width_m": 1.0
+   }
+  },
+  "elevation_deg": [
+   -48.0,
+   74.0
+  ],
+  "floor_z": -1.08,
+  "ceil_z": 2.71,
+  "sensor_height_m": 1.61,
+  "warnings": [],
+  "surface_m2": 3076.4,
+  "met_m2": 2676.5,
+  "met_pct": 87.0,
+  "deficit_m2": 400.0,
+  "deficit_by_kind": {
+   "closer": 159.5,
+   "enter": 48.1,
+   "explore": 37.7,
+   "blocked": 13.8,
+   "beyond": 9.6,
+   "again": 68.6,
+   "limit": 62.6
+  },
+  "deficit_never_seen_close_m2": 224.9,
+  "deficit_seen_close_m2": 175.1,
+  "closer_not_listed_m2": 52.4,
+  "met_pct_flat": 87.6,
+  "things_counted": false,
+  "by_class": {
+   "wall": {
+    "m2": 1696.9,
+    "met_pct": 88.2
+   },
+   "floor": {
+    "m2": 434.9,
+    "met_pct": 89.5
+   },
+   "ceiling": {
+    "m2": 638.7,
+    "met_pct": 87.1
+   },
+   "other_flat": {
+    "m2": 0.0,
+    "met_pct": 0.0
+   },
+   "edge": {
+    "m2": 306.0,
+    "met_pct": 76.6
+   },
+   "top": {
+    "m2": 139.1,
+    "met_pct": 74.4
+   },
+   "clutter": {
+    "m2": 282.6,
+    "met_pct": 49.5
+   }
+  },
+  "things_m2": 421.6,
+  "things_met_pct": 57.7,
+  "building_m2": 3076.4,
+  "building_met_pct": 87.0,
+  "hidden": {
+   "floor_under_things_m2": 22.7,
+   "wall_behind_things_m2": 90.0,
+   "wall_not_seen_m2": 132.1,
+   "things_footprint_m2": 110.8
+  },
+  "presumed": {
+   "presumed_wall_m2": 90.0,
+   "presumed_floor_m2": 22.7,
+   "unseen_wall_m2": 132.1
+  },
+  "p_fix": {
+   "flat": 0.95,
+   "edge": 0.8,
+   "top": 0.8,
+   "clutter": 0.55
+  },
+  "closer_frac": 0.75,
+  "same_frac": 0.0,
+  "second_look": false,
+  "outside_m2": 211.6,
+  "achieved_pct": {
+   "2.5 cm": 64.3,
+   "5 cm": 22.7,
+   "10 cm": 10.9,
+   "20 cm": 2.1
+  },
+  "floor": {
+   "reachable_m2": 305.1,
+   "standable_m2": 192.5,
+   "cut_off_m2": 31.9,
+   "no_floor_m2": 139.4,
+   "floor_seen_share": {
+    "reach": 0.93,
+    "cut": 0.56,
+    "nofloor": 0.02
+   },
+   "ceil_seen_share": {
+    "reach": 0.97,
+    "cut": 0.78,
+    "nofloor": 0.32
+   },
+   "local_floor": true,
+   "band": [
+    0.3,
+    2.0
+   ],
+   "openings": 3,
+   "traj_on_walk": 0.926,
+   "traj_on_stand": 0.853
+  },
+  "actions": 27,
+  "actions_gain_m2": 165.6,
+  "actions_gain_pct": 5.38,
+  "priority_actions": 12,
+  "priority_gain_m2": 114.9,
+  "priority_gain_pct": 3.73,
+  "time_s": {
+   "quality": 8.58,
+   "dense_grid": 21.2,
+   "plan": 10.4,
+   "total": 46.7
+  },
+  "recommendations": [
+   "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+   "56% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+   "44% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+   "Ceilings account for ~21% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+   "Wall/ceiling/floor corners account for ~18% of the deficit: turn the scanner towards them as you pass.",
+   "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+  ]
+ },
+ "branches": [
+  {
+   "branch": [
+    13,
+    91
+   ],
+   "path_m": 24.3,
+   "damage_m2": 55.2,
+   "damage_seen_m2": 37.2,
+   "damage_unseen_m2": 18.0,
+   "damage_seen_by_kind": {
+    "closer": 20.9,
+    "enter": 0.0,
+    "explore": 0.6,
+    "no_floor": 1.7,
+    "blocked": 0.9,
+    "beyond": 0.9,
+    "again": 5.0
+   },
+   "recall_model": 0.476,
+   "recall_actions": 0.62,
+   "recall_actions_on_path": 0.155,
+   "precision_model": 0.47,
+   "predicted_from_path_m2": 30.4,
+   "base_rate": 0.054,
+   "n_actions": 27,
+   "n_actions_on_path": 2,
+   "ranks_on_path": [
+    2,
+    25
+   ],
+   "gain_on_path_m2": 7.7,
+   "gain_elsewhere_m2": 160.8,
+   "kinds_on_path": [
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.36,
+    "cut": 0.0,
+    "unknown": 0.02
+   },
+   "path_floor": {
+    "reach": 1.0,
+    "cut": 0.0,
+    "unknown": 0.0
+   },
+   "new_openings": 1,
+   "new_openings_near_path": 0,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.71,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 3023.4,
+    "met_m2": 2621.4,
+    "met_pct": 86.7,
+    "deficit_m2": 402.0,
+    "deficit_by_kind": {
+     "closer": 161.4,
+     "enter": 48.2,
+     "explore": 37.7,
+     "blocked": 13.2,
+     "beyond": 9.2,
+     "again": 69.8,
+     "limit": 62.5
+    },
+    "deficit_never_seen_close_m2": 226.1,
+    "deficit_seen_close_m2": 175.9,
+    "closer_not_listed_m2": 51.2,
+    "met_pct_flat": 87.3,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1665.6,
+      "met_pct": 87.9
+     },
+     "floor": {
+      "m2": 428.8,
+      "met_pct": 88.7
+     },
+     "ceiling": {
+      "m2": 633.9,
+      "met_pct": 87.1
+     },
+     "other_flat": {
+      "m2": 1.2,
+      "met_pct": 69.0
+     },
+     "edge": {
+      "m2": 293.9,
+      "met_pct": 76.1
+     },
+     "top": {
+      "m2": 135.4,
+      "met_pct": 73.9
+     },
+     "clutter": {
+      "m2": 281.8,
+      "met_pct": 48.9
+     }
+    },
+    "things_m2": 417.2,
+    "things_met_pct": 57.0,
+    "building_m2": 3023.4,
+    "building_met_pct": 86.7,
+    "hidden": {
+     "floor_under_things_m2": 23.6,
+     "wall_behind_things_m2": 87.8,
+     "wall_not_seen_m2": 132.9,
+     "things_footprint_m2": 109.6
+    },
+    "presumed": {
+     "presumed_wall_m2": 87.8,
+     "presumed_floor_m2": 23.6,
+     "unseen_wall_m2": 132.9
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 210.1,
+    "achieved_pct": {
+     "2.5 cm": 62.8,
+     "5 cm": 23.9,
+     "10 cm": 11.2,
+     "20 cm": 2.1
+    },
+    "floor": {
+     "reachable_m2": 301.6,
+     "standable_m2": 190.4,
+     "cut_off_m2": 32.6,
+     "no_floor_m2": 140.4,
+     "floor_seen_share": {
+      "reach": 0.93,
+      "cut": 0.56,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.97,
+      "cut": 0.78,
+      "nofloor": 0.33
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 2,
+     "traj_on_walk": 0.921,
+     "traj_on_stand": 0.852
+    },
+    "actions": 27,
+    "actions_gain_m2": 168.5,
+    "actions_gain_pct": 5.57,
+    "priority_actions": 13,
+    "priority_gain_m2": 121.8,
+    "priority_gain_pct": 4.03,
+    "time_s": {
+     "quality": 7.46,
+     "dense_grid": 21.5,
+     "plan": 9.4,
+     "total": 45.4
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "56% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "44% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~20% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~17% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    103,
+    143
+   ],
+   "path_m": 9.6,
+   "damage_m2": 19.3,
+   "damage_seen_m2": 15.4,
+   "damage_unseen_m2": 4.0,
+   "damage_seen_by_kind": {
+    "closer": 7.1,
+    "enter": 0.0,
+    "explore": 0.3,
+    "no_floor": 3.1,
+    "blocked": 0.2,
+    "beyond": 0.3,
+    "again": 1.4
+   },
+   "recall_model": 0.565,
+   "recall_actions": 0.44,
+   "recall_actions_on_path": 0.388,
+   "precision_model": 0.342,
+   "predicted_from_path_m2": 20.4,
+   "base_rate": 0.022,
+   "n_actions": 27,
+   "n_actions_on_path": 2,
+   "ranks_on_path": [
+    2,
+    18
+   ],
+   "gain_on_path_m2": 11.8,
+   "gain_elsewhere_m2": 156.8,
+   "kinds_on_path": [
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.53,
+    "cut": 0.0,
+    "unknown": 0.03
+   },
+   "path_floor": {
+    "reach": 1.0,
+    "cut": 0.0,
+    "unknown": 0.0
+   },
+   "new_openings": 0,
+   "new_openings_near_path": 0,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.71,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 3062.2,
+    "met_m2": 2657.4,
+    "met_pct": 86.8,
+    "deficit_m2": 404.8,
+    "deficit_by_kind": {
+     "closer": 165.6,
+     "enter": 48.2,
+     "explore": 37.6,
+     "blocked": 14.0,
+     "beyond": 9.7,
+     "again": 68.5,
+     "limit": 61.2
+    },
+    "deficit_never_seen_close_m2": 229.6,
+    "deficit_seen_close_m2": 175.2,
+    "closer_not_listed_m2": 55.3,
+    "met_pct_flat": 87.4,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1687.3,
+      "met_pct": 88.0
+     },
+     "floor": {
+      "m2": 433.1,
+      "met_pct": 89.1
+     },
+     "ceiling": {
+      "m2": 637.5,
+      "met_pct": 87.2
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 304.2,
+      "met_pct": 76.0
+     },
+     "top": {
+      "m2": 138.2,
+      "met_pct": 74.2
+     },
+     "clutter": {
+      "m2": 284.3,
+      "met_pct": 49.6
+     }
+    },
+    "things_m2": 422.5,
+    "things_met_pct": 57.6,
+    "building_m2": 3062.2,
+    "building_met_pct": 86.8,
+    "hidden": {
+     "floor_under_things_m2": 23.2,
+     "wall_behind_things_m2": 88.9,
+     "wall_not_seen_m2": 133.8,
+     "things_footprint_m2": 110.9
+    },
+    "presumed": {
+     "presumed_wall_m2": 88.9,
+     "presumed_floor_m2": 23.2,
+     "unseen_wall_m2": 133.8
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 212.8,
+    "achieved_pct": {
+     "2.5 cm": 63.5,
+     "5 cm": 23.3,
+     "10 cm": 11.1,
+     "20 cm": 2.1
+    },
+    "floor": {
+     "reachable_m2": 304.9,
+     "standable_m2": 192.2,
+     "cut_off_m2": 32.0,
+     "no_floor_m2": 137.7,
+     "floor_seen_share": {
+      "reach": 0.92,
+      "cut": 0.57,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.97,
+      "cut": 0.78,
+      "nofloor": 0.33
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 3,
+     "traj_on_walk": 0.924,
+     "traj_on_stand": 0.849
+    },
+    "actions": 27,
+    "actions_gain_m2": 168.6,
+    "actions_gain_pct": 5.51,
+    "priority_actions": 11,
+    "priority_gain_m2": 111.9,
+    "priority_gain_pct": 3.65,
+    "time_s": {
+     "quality": 7.88,
+     "dense_grid": 21.3,
+     "plan": 9.9,
+     "total": 45.9
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "57% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "43% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~20% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~18% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    263,
+    291
+   ],
+   "path_m": 7.9,
+   "damage_m2": 26.7,
+   "damage_seen_m2": 13.5,
+   "damage_unseen_m2": 13.2,
+   "damage_seen_by_kind": {
+    "closer": 6.0,
+    "enter": 0.0,
+    "explore": 0.8,
+    "no_floor": 2.8,
+    "blocked": 0.0,
+    "beyond": 0.4,
+    "again": 0.4
+   },
+   "recall_model": 0.564,
+   "recall_actions": 0.489,
+   "recall_actions_on_path": 0.379,
+   "precision_model": 0.338,
+   "predicted_from_path_m2": 17.3,
+   "base_rate": 0.019,
+   "n_actions": 28,
+   "n_actions_on_path": 1,
+   "ranks_on_path": [
+    2
+   ],
+   "gain_on_path_m2": 8.9,
+   "gain_elsewhere_m2": 161.3,
+   "kinds_on_path": [
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.5,
+    "cut": 0.0,
+    "unknown": 0.01
+   },
+   "path_floor": {
+    "reach": 1.0,
+    "cut": 0.0,
+    "unknown": 0.0
+   },
+   "new_openings": 0,
+   "new_openings_near_path": 0,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.7,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 3050.2,
+    "met_m2": 2649.8,
+    "met_pct": 86.9,
+    "deficit_m2": 400.4,
+    "deficit_by_kind": {
+     "closer": 163.3,
+     "enter": 48.2,
+     "explore": 38.2,
+     "blocked": 13.4,
+     "beyond": 9.7,
+     "again": 66.3,
+     "limit": 61.5
+    },
+    "deficit_never_seen_close_m2": 229.8,
+    "deficit_seen_close_m2": 170.6,
+    "closer_not_listed_m2": 52.6,
+    "met_pct_flat": 87.4,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1678.7,
+      "met_pct": 88.0
+     },
+     "floor": {
+      "m2": 432.9,
+      "met_pct": 89.4
+     },
+     "ceiling": {
+      "m2": 637.9,
+      "met_pct": 87.1
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 300.7,
+      "met_pct": 76.4
+     },
+     "top": {
+      "m2": 137.1,
+      "met_pct": 74.1
+     },
+     "clutter": {
+      "m2": 280.8,
+      "met_pct": 48.9
+     }
+    },
+    "things_m2": 417.9,
+    "things_met_pct": 57.2,
+    "building_m2": 3050.2,
+    "building_met_pct": 86.9,
+    "hidden": {
+     "floor_under_things_m2": 22.9,
+     "wall_behind_things_m2": 87.4,
+     "wall_not_seen_m2": 132.2,
+     "things_footprint_m2": 109.4
+    },
+    "presumed": {
+     "presumed_wall_m2": 87.4,
+     "presumed_floor_m2": 22.9,
+     "unseen_wall_m2": 132.2
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 206.1,
+    "achieved_pct": {
+     "2.5 cm": 63.9,
+     "5 cm": 23.0,
+     "10 cm": 11.0,
+     "20 cm": 2.1
+    },
+    "floor": {
+     "reachable_m2": 304.8,
+     "standable_m2": 192.4,
+     "cut_off_m2": 31.9,
+     "no_floor_m2": 136.2,
+     "floor_seen_share": {
+      "reach": 0.92,
+      "cut": 0.56,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.97,
+      "cut": 0.78,
+      "nofloor": 0.33
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 3,
+     "traj_on_walk": 0.923,
+     "traj_on_stand": 0.847
+    },
+    "actions": 28,
+    "actions_gain_m2": 170.2,
+    "actions_gain_pct": 5.58,
+    "priority_actions": 12,
+    "priority_gain_m2": 117.5,
+    "priority_gain_pct": 3.85,
+    "time_s": {
+     "quality": 7.02,
+     "dense_grid": 20.6,
+     "plan": 9.2,
+     "total": 43.6
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "57% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "43% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~21% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~18% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    367,
+    516
+   ],
+   "path_m": 35.6,
+   "damage_m2": 183.7,
+   "damage_seen_m2": 25.4,
+   "damage_unseen_m2": 158.3,
+   "damage_seen_by_kind": {
+    "closer": 13.2,
+    "enter": 0.0,
+    "explore": 1.4,
+    "no_floor": 0.5,
+    "blocked": 0.0,
+    "beyond": 0.0,
+    "again": 1.0
+   },
+   "recall_model": 0.82,
+   "recall_actions": 0.7,
+   "recall_actions_on_path": 0.685,
+   "precision_model": 0.683,
+   "predicted_from_path_m2": 19.3,
+   "base_rate": 0.031,
+   "n_actions": 25,
+   "n_actions_on_path": 1,
+   "ranks_on_path": [
+    2
+   ],
+   "gain_on_path_m2": 11.4,
+   "gain_elsewhere_m2": 149.6,
+   "kinds_on_path": [
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.17,
+    "cut": 0.0,
+    "unknown": 0.51
+   },
+   "path_floor": {
+    "reach": 0.54,
+    "cut": 0.0,
+    "unknown": 0.38
+   },
+   "new_openings": 1,
+   "new_openings_near_path": 1,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.7,
+    "sensor_height_m": 1.6,
+    "warnings": [],
+    "surface_m2": 2866.2,
+    "met_m2": 2491.3,
+    "met_pct": 86.9,
+    "deficit_m2": 374.9,
+    "deficit_by_kind": {
+     "closer": 171.4,
+     "enter": 48.2,
+     "explore": 23.1,
+     "blocked": 10.1,
+     "beyond": 8.8,
+     "again": 59.3,
+     "limit": 54.0
+    },
+    "deficit_never_seen_close_m2": 219.3,
+    "deficit_seen_close_m2": 155.5,
+    "closer_not_listed_m2": 55.1,
+    "met_pct_flat": 87.5,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1580.7,
+      "met_pct": 87.8
+     },
+     "floor": {
+      "m2": 421.7,
+      "met_pct": 89.2
+     },
+     "ceiling": {
+      "m2": 592.7,
+      "met_pct": 87.9
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 271.1,
+      "met_pct": 76.3
+     },
+     "top": {
+      "m2": 127.3,
+      "met_pct": 73.9
+     },
+     "clutter": {
+      "m2": 257.7,
+      "met_pct": 47.6
+     }
+    },
+    "things_m2": 385.0,
+    "things_met_pct": 56.3,
+    "building_m2": 2866.2,
+    "building_met_pct": 86.9,
+    "hidden": {
+     "floor_under_things_m2": 20.6,
+     "wall_behind_things_m2": 81.1,
+     "wall_not_seen_m2": 109.0,
+     "things_footprint_m2": 101.5
+    },
+    "presumed": {
+     "presumed_wall_m2": 81.1,
+     "presumed_floor_m2": 20.6,
+     "unseen_wall_m2": 109.0
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 195.0,
+    "achieved_pct": {
+     "2.5 cm": 63.9,
+     "5 cm": 23.0,
+     "10 cm": 10.9,
+     "20 cm": 2.2
+    },
+    "floor": {
+     "reachable_m2": 298.8,
+     "standable_m2": 190.0,
+     "cut_off_m2": 31.9,
+     "no_floor_m2": 134.7,
+     "floor_seen_share": {
+      "reach": 0.92,
+      "cut": 0.56,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.95,
+      "cut": 0.78,
+      "nofloor": 0.32
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 4,
+     "traj_on_walk": 0.932,
+     "traj_on_stand": 0.872
+    },
+    "actions": 25,
+    "actions_gain_m2": 161.0,
+    "actions_gain_pct": 5.62,
+    "priority_actions": 10,
+    "priority_gain_m2": 108.5,
+    "priority_gain_pct": 3.79,
+    "time_s": {
+     "quality": 6.7,
+     "dense_grid": 21.1,
+     "plan": 8.3,
+     "total": 42.3
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "58% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "41% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Wall/ceiling/floor corners account for ~17% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    535,
+    680
+   ],
+   "path_m": 36.8,
+   "damage_m2": 201.4,
+   "damage_seen_m2": 24.5,
+   "damage_unseen_m2": 176.9,
+   "damage_seen_by_kind": {
+    "closer": 18.2,
+    "enter": 0.0,
+    "explore": 0.1,
+    "no_floor": 0.2,
+    "blocked": 0.0,
+    "beyond": 0.1,
+    "again": 0.5
+   },
+   "recall_model": 0.942,
+   "recall_actions": 0.932,
+   "recall_actions_on_path": 0.923,
+   "precision_model": 0.708,
+   "predicted_from_path_m2": 25.4,
+   "base_rate": 0.039,
+   "n_actions": 24,
+   "n_actions_on_path": 2,
+   "ranks_on_path": [
+    1,
+    22
+   ],
+   "gain_on_path_m2": 20.1,
+   "gain_elsewhere_m2": 115.9,
+   "kinds_on_path": [
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.29,
+    "cut": 0.0,
+    "unknown": 0.29
+   },
+   "path_floor": {
+    "reach": 0.43,
+    "cut": 0.0,
+    "unknown": 0.52
+   },
+   "new_openings": 0,
+   "new_openings_near_path": 0,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.69,
+    "sensor_height_m": 1.59,
+    "warnings": [],
+    "surface_m2": 2822.1,
+    "met_m2": 2474.7,
+    "met_pct": 87.7,
+    "deficit_m2": 347.4,
+    "deficit_by_kind": {
+     "closer": 171.1,
+     "enter": 0.1,
+     "explore": 36.6,
+     "blocked": 13.9,
+     "beyond": 9.1,
+     "again": 59.2,
+     "limit": 57.4
+    },
+    "deficit_never_seen_close_m2": 188.8,
+    "deficit_seen_close_m2": 158.6,
+    "closer_not_listed_m2": 48.1,
+    "met_pct_flat": 88.3,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1537.1,
+      "met_pct": 89.3
+     },
+     "floor": {
+      "m2": 404.4,
+      "met_pct": 89.6
+     },
+     "ceiling": {
+      "m2": 589.2,
+      "met_pct": 87.6
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 291.4,
+      "met_pct": 77.0
+     },
+     "top": {
+      "m2": 130.9,
+      "met_pct": 74.2
+     },
+     "clutter": {
+      "m2": 263.2,
+      "met_pct": 51.1
+     }
+    },
+    "things_m2": 394.1,
+    "things_met_pct": 58.8,
+    "building_m2": 2822.1,
+    "building_met_pct": 87.7,
+    "hidden": {
+     "floor_under_things_m2": 21.1,
+     "wall_behind_things_m2": 80.8,
+     "wall_not_seen_m2": 116.5,
+     "things_footprint_m2": 104.0
+    },
+    "presumed": {
+     "presumed_wall_m2": 80.8,
+     "presumed_floor_m2": 21.1,
+     "unseen_wall_m2": 116.5
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 198.1,
+    "achieved_pct": {
+     "2.5 cm": 64.6,
+     "5 cm": 23.1,
+     "10 cm": 10.4,
+     "20 cm": 1.9
+    },
+    "floor": {
+     "reachable_m2": 294.5,
+     "standable_m2": 186.2,
+     "cut_off_m2": 6.3,
+     "no_floor_m2": 129.6,
+     "floor_seen_share": {
+      "reach": 0.91,
+      "cut": 0.85,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.96,
+      "cut": 0.99,
+      "nofloor": 0.32
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 3,
+     "traj_on_walk": 0.918,
+     "traj_on_stand": 0.842
+    },
+    "actions": 24,
+    "actions_gain_m2": 136.0,
+    "actions_gain_pct": 4.82,
+    "priority_actions": 9,
+    "priority_gain_m2": 82.4,
+    "priority_gain_pct": 2.92,
+    "time_s": {
+     "quality": 6.47,
+     "dense_grid": 21.3,
+     "plan": 7.8,
+     "total": 41.8
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "54% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "46% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~21% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~19% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    680,
+    757
+   ],
+   "path_m": 30.3,
+   "damage_m2": 149.8,
+   "damage_seen_m2": 72.3,
+   "damage_unseen_m2": 77.6,
+   "damage_seen_by_kind": {
+    "closer": 53.1,
+    "enter": 0.0,
+    "explore": 0.7,
+    "no_floor": 0.0,
+    "blocked": 0.0,
+    "beyond": 0.5,
+    "again": 2.3
+   },
+   "recall_model": 0.963,
+   "recall_actions": 0.88,
+   "recall_actions_on_path": 0.874,
+   "precision_model": 0.787,
+   "predicted_from_path_m2": 69.2,
+   "base_rate": 0.099,
+   "n_actions": 26,
+   "n_actions_on_path": 3,
+   "ranks_on_path": [
+    1,
+    3,
+    21
+   ],
+   "gain_on_path_m2": 53.3,
+   "gain_elsewhere_m2": 150.6,
+   "kinds_on_path": [
+    "closer",
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.39,
+    "cut": 0.0,
+    "unknown": 0.11
+   },
+   "path_floor": {
+    "reach": 0.99,
+    "cut": 0.0,
+    "unknown": 0.01
+   },
+   "new_openings": 1,
+   "new_openings_near_path": 1,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -47.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.7,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 2970.3,
+    "met_m2": 2522.9,
+    "met_pct": 84.9,
+    "deficit_m2": 447.3,
+    "deficit_by_kind": {
+     "closer": 212.2,
+     "enter": 43.4,
+     "explore": 35.7,
+     "blocked": 13.7,
+     "beyond": 16.1,
+     "again": 67.3,
+     "limit": 59.0
+    },
+    "deficit_never_seen_close_m2": 279.5,
+    "deficit_seen_close_m2": 167.8,
+    "closer_not_listed_m2": 56.6,
+    "met_pct_flat": 85.5,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1646.1,
+      "met_pct": 86.2
+     },
+     "floor": {
+      "m2": 419.9,
+      "met_pct": 87.5
+     },
+     "ceiling": {
+      "m2": 613.0,
+      "met_pct": 84.7
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 291.3,
+      "met_pct": 74.9
+     },
+     "top": {
+      "m2": 134.0,
+      "met_pct": 71.6
+     },
+     "clutter": {
+      "m2": 281.6,
+      "met_pct": 46.5
+     }
+    },
+    "things_m2": 415.7,
+    "things_met_pct": 54.6,
+    "building_m2": 2970.3,
+    "building_met_pct": 84.9,
+    "hidden": {
+     "floor_under_things_m2": 23.5,
+     "wall_behind_things_m2": 90.1,
+     "wall_not_seen_m2": 138.6,
+     "things_footprint_m2": 107.4
+    },
+    "presumed": {
+     "presumed_wall_m2": 90.1,
+     "presumed_floor_m2": 23.5,
+     "unseen_wall_m2": 138.6
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 182.7,
+    "achieved_pct": {
+     "2.5 cm": 61.4,
+     "5 cm": 23.6,
+     "10 cm": 12.6,
+     "20 cm": 2.5
+    },
+    "floor": {
+     "reachable_m2": 304.2,
+     "standable_m2": 191.6,
+     "cut_off_m2": 28.5,
+     "no_floor_m2": 118.7,
+     "floor_seen_share": {
+      "reach": 0.9,
+      "cut": 0.61,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.94,
+      "cut": 0.88,
+      "nofloor": 0.31
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 4,
+     "traj_on_walk": 0.923,
+     "traj_on_stand": 0.849
+    },
+    "actions": 26,
+    "actions_gain_m2": 203.9,
+    "actions_gain_pct": 6.86,
+    "priority_actions": 11,
+    "priority_gain_m2": 150.7,
+    "priority_gain_pct": 5.07,
+    "time_s": {
+     "quality": 6.91,
+     "dense_grid": 20.8,
+     "plan": 8.8,
+     "total": 43.4
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "62% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "38% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~21% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~16% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    790,
+    897
+   ],
+   "path_m": 27.9,
+   "damage_m2": 103.6,
+   "damage_seen_m2": 62.3,
+   "damage_unseen_m2": 41.3,
+   "damage_seen_by_kind": {
+    "closer": 47.1,
+    "enter": 0.0,
+    "explore": 1.4,
+    "no_floor": 0.0,
+    "blocked": 0.0,
+    "beyond": 0.1,
+    "again": 0.8
+   },
+   "recall_model": 0.969,
+   "recall_actions": 0.939,
+   "recall_actions_on_path": 0.916,
+   "precision_model": 0.692,
+   "predicted_from_path_m2": 69.0,
+   "base_rate": 0.087,
+   "n_actions": 28,
+   "n_actions_on_path": 3,
+   "ranks_on_path": [
+    1,
+    6,
+    16
+   ],
+   "gain_on_path_m2": 47.3,
+   "gain_elsewhere_m2": 159.8,
+   "kinds_on_path": [
+    "closer",
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.29,
+    "cut": 0.0,
+    "unknown": 0.25
+   },
+   "path_floor": {
+    "reach": 0.77,
+    "cut": 0.0,
+    "unknown": 0.19
+   },
+   "new_openings": 1,
+   "new_openings_near_path": 1,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -47.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.7,
+    "sensor_height_m": 1.6,
+    "warnings": [],
+    "surface_m2": 3008.8,
+    "met_m2": 2571.7,
+    "met_pct": 85.5,
+    "deficit_m2": 437.2,
+    "deficit_by_kind": {
+     "closer": 206.5,
+     "enter": 48.2,
+     "explore": 38.5,
+     "blocked": 13.7,
+     "beyond": 9.6,
+     "again": 64.6,
+     "limit": 56.0
+    },
+    "deficit_never_seen_close_m2": 271.2,
+    "deficit_seen_close_m2": 166.0,
+    "closer_not_listed_m2": 56.1,
+    "met_pct_flat": 86.0,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1658.4,
+      "met_pct": 86.4
+     },
+     "floor": {
+      "m2": 428.7,
+      "met_pct": 88.1
+     },
+     "ceiling": {
+      "m2": 623.1,
+      "met_pct": 85.9
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 298.6,
+      "met_pct": 75.9
+     },
+     "top": {
+      "m2": 136.9,
+      "met_pct": 73.7
+     },
+     "clutter": {
+      "m2": 289.8,
+      "met_pct": 47.7
+     }
+    },
+    "things_m2": 426.6,
+    "things_met_pct": 56.0,
+    "building_m2": 3008.8,
+    "building_met_pct": 85.5,
+    "hidden": {
+     "floor_under_things_m2": 22.9,
+     "wall_behind_things_m2": 89.7,
+     "wall_not_seen_m2": 135.9,
+     "things_footprint_m2": 109.6
+    },
+    "presumed": {
+     "presumed_wall_m2": 89.7,
+     "presumed_floor_m2": 22.9,
+     "unseen_wall_m2": 135.9
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 183.5,
+    "achieved_pct": {
+     "2.5 cm": 62.2,
+     "5 cm": 23.3,
+     "10 cm": 12.2,
+     "20 cm": 2.3
+    },
+    "floor": {
+     "reachable_m2": 303.4,
+     "standable_m2": 191.1,
+     "cut_off_m2": 31.9,
+     "no_floor_m2": 135.7,
+     "floor_seen_share": {
+      "reach": 0.93,
+      "cut": 0.56,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.96,
+      "cut": 0.78,
+      "nofloor": 0.32
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 4,
+     "traj_on_walk": 0.925,
+     "traj_on_stand": 0.852
+    },
+    "actions": 28,
+    "actions_gain_m2": 207.1,
+    "actions_gain_pct": 6.88,
+    "priority_actions": 13,
+    "priority_gain_m2": 150.2,
+    "priority_gain_pct": 4.99,
+    "time_s": {
+     "quality": 6.99,
+     "dense_grid": 20.6,
+     "plan": 8.8,
+     "total": 43.1
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "62% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "38% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~20% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~16% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    939,
+    1088
+   ],
+   "path_m": 44.2,
+   "damage_m2": 200.9,
+   "damage_seen_m2": 69.3,
+   "damage_unseen_m2": 131.6,
+   "damage_seen_by_kind": {
+    "closer": 27.9,
+    "enter": 0.0,
+    "explore": 0.9,
+    "no_floor": 3.5,
+    "blocked": 0.1,
+    "beyond": 0.0,
+    "again": 1.9
+   },
+   "recall_model": 0.95,
+   "recall_actions": 0.766,
+   "recall_actions_on_path": 0.763,
+   "precision_model": 0.848,
+   "predicted_from_path_m2": 38.4,
+   "base_rate": 0.065,
+   "n_actions": 27,
+   "n_actions_on_path": 2,
+   "ranks_on_path": [
+    1,
+    20
+   ],
+   "gain_on_path_m2": 26.1,
+   "gain_elsewhere_m2": 161.1,
+   "kinds_on_path": [
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.18,
+    "cut": 0.0,
+    "unknown": 0.4
+   },
+   "path_floor": {
+    "reach": 0.61,
+    "cut": 0.0,
+    "unknown": 0.17
+   },
+   "new_openings": 1,
+   "new_openings_near_path": 1,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -47.0,
+     74.0
+    ],
+    "floor_z": -1.0,
+    "ceil_z": 2.71,
+    "sensor_height_m": 1.53,
+    "warnings": [],
+    "surface_m2": 2882.0,
+    "met_m2": 2474.1,
+    "met_pct": 85.8,
+    "deficit_m2": 408.0,
+    "deficit_by_kind": {
+     "closer": 182.5,
+     "enter": 48.5,
+     "explore": 37.8,
+     "blocked": 12.8,
+     "beyond": 9.9,
+     "again": 61.1,
+     "limit": 55.4
+    },
+    "deficit_never_seen_close_m2": 249.4,
+    "deficit_seen_close_m2": 158.6,
+    "closer_not_listed_m2": 52.5,
+    "met_pct_flat": 86.4,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1585.2,
+      "met_pct": 87.2
+     },
+     "floor": {
+      "m2": 412.1,
+      "met_pct": 88.3
+     },
+     "ceiling": {
+      "m2": 609.5,
+      "met_pct": 85.3
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 275.2,
+      "met_pct": 75.8
+     },
+     "top": {
+      "m2": 120.4,
+      "met_pct": 73.3
+     },
+     "clutter": {
+      "m2": 276.0,
+      "met_pct": 42.9
+     }
+    },
+    "things_m2": 396.3,
+    "things_met_pct": 52.1,
+    "building_m2": 2882.0,
+    "building_met_pct": 85.8,
+    "hidden": {
+     "floor_under_things_m2": 23.1,
+     "wall_behind_things_m2": 65.2,
+     "wall_not_seen_m2": 81.3,
+     "things_footprint_m2": 100.5
+    },
+    "presumed": {
+     "presumed_wall_m2": 65.2,
+     "presumed_floor_m2": 23.1,
+     "unseen_wall_m2": 81.3
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 175.3,
+    "achieved_pct": {
+     "2.5 cm": 62.8,
+     "5 cm": 23.1,
+     "10 cm": 11.9,
+     "20 cm": 2.3
+    },
+    "floor": {
+     "reachable_m2": 296.3,
+     "standable_m2": 186.8,
+     "cut_off_m2": 31.6,
+     "no_floor_m2": 121.7,
+     "floor_seen_share": {
+      "reach": 0.91,
+      "cut": 0.56,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.95,
+      "cut": 0.78,
+      "nofloor": 0.31
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 4,
+     "traj_on_walk": 0.929,
+     "traj_on_stand": 0.862
+    },
+    "actions": 27,
+    "actions_gain_m2": 187.2,
+    "actions_gain_pct": 6.5,
+    "priority_actions": 11,
+    "priority_gain_m2": 126.1,
+    "priority_gain_pct": 4.38,
+    "time_s": {
+     "quality": 6.4,
+     "dense_grid": 21.2,
+     "plan": 7.5,
+     "total": 40.9
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "61% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "39% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~22% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~16% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    1097,
+    1220
+   ],
+   "path_m": 31.8,
+   "damage_m2": 239.0,
+   "damage_seen_m2": 68.0,
+   "damage_unseen_m2": 171.0,
+   "damage_seen_by_kind": {
+    "closer": 32.8,
+    "enter": 0.0,
+    "explore": 0.4,
+    "no_floor": 0.2,
+    "blocked": 0.2,
+    "beyond": 0.1,
+    "again": 5.0
+   },
+   "recall_model": 0.865,
+   "recall_actions": 0.765,
+   "recall_actions_on_path": 0.758,
+   "precision_model": 0.835,
+   "predicted_from_path_m2": 40.1,
+   "base_rate": 0.07,
+   "n_actions": 27,
+   "n_actions_on_path": 4,
+   "ranks_on_path": [
+    1,
+    6,
+    23,
+    26
+   ],
+   "gain_on_path_m2": 31.7,
+   "gain_elsewhere_m2": 152.9,
+   "kinds_on_path": [
+    "closer",
+    "closer",
+    "closer",
+    "closer"
+   ],
+   "path_cells": {
+    "reach": 0.31,
+    "cut": 0.0,
+    "unknown": 0.46
+   },
+   "path_floor": {
+    "reach": 0.67,
+    "cut": 0.0,
+    "unknown": 0.32
+   },
+   "new_openings": 0,
+   "new_openings_near_path": 0,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     75.0
+    ],
+    "floor_z": -1.0,
+    "ceil_z": 2.72,
+    "sensor_height_m": 1.54,
+    "warnings": [],
+    "surface_m2": 2858.9,
+    "met_m2": 2440.0,
+    "met_pct": 85.3,
+    "deficit_m2": 418.8,
+    "deficit_by_kind": {
+     "closer": 177.6,
+     "enter": 48.5,
+     "explore": 39.0,
+     "blocked": 13.8,
+     "beyond": 10.5,
+     "again": 67.6,
+     "limit": 61.8
+    },
+    "deficit_never_seen_close_m2": 249.3,
+    "deficit_seen_close_m2": 169.5,
+    "closer_not_listed_m2": 51.7,
+    "met_pct_flat": 85.9,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1596.0,
+      "met_pct": 87.3
+     },
+     "floor": {
+      "m2": 389.2,
+      "met_pct": 87.5
+     },
+     "ceiling": {
+      "m2": 595.2,
+      "met_pct": 83.3
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 278.5,
+      "met_pct": 75.2
+     },
+     "top": {
+      "m2": 116.8,
+      "met_pct": 74.8
+     },
+     "clutter": {
+      "m2": 274.5,
+      "met_pct": 43.4
+     }
+    },
+    "things_m2": 391.4,
+    "things_met_pct": 52.7,
+    "building_m2": 2858.9,
+    "building_met_pct": 85.3,
+    "hidden": {
+     "floor_under_things_m2": 21.9,
+     "wall_behind_things_m2": 70.6,
+     "wall_not_seen_m2": 78.0,
+     "things_footprint_m2": 99.9
+    },
+    "presumed": {
+     "presumed_wall_m2": 70.6,
+     "presumed_floor_m2": 21.9,
+     "unseen_wall_m2": 78.0
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 195.5,
+    "achieved_pct": {
+     "2.5 cm": 62.8,
+     "5 cm": 22.5,
+     "10 cm": 12.1,
+     "20 cm": 2.6
+    },
+    "floor": {
+     "reachable_m2": 284.9,
+     "standable_m2": 179.2,
+     "cut_off_m2": 31.4,
+     "no_floor_m2": 113.5,
+     "floor_seen_share": {
+      "reach": 0.9,
+      "cut": 0.56,
+      "nofloor": 0.03
+     },
+     "ceil_seen_share": {
+      "reach": 0.92,
+      "cut": 0.78,
+      "nofloor": 0.31
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 3,
+     "traj_on_walk": 0.922,
+     "traj_on_stand": 0.838
+    },
+    "actions": 27,
+    "actions_gain_m2": 184.6,
+    "actions_gain_pct": 6.46,
+    "priority_actions": 12,
+    "priority_gain_m2": 132.5,
+    "priority_gain_pct": 4.63,
+    "time_s": {
+     "quality": 6.23,
+     "dense_grid": 20.6,
+     "plan": 8.1,
+     "total": 41.0
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "60% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "40% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~24% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~16% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  },
+  {
+   "branch": [
+    1234,
+    1356
+   ],
+   "path_m": 39.8,
+   "damage_m2": 256.3,
+   "damage_seen_m2": 37.5,
+   "damage_unseen_m2": 218.7,
+   "damage_seen_by_kind": {
+    "closer": 9.0,
+    "enter": 0.0,
+    "explore": 12.8,
+    "no_floor": 2.1,
+    "blocked": 0.0,
+    "beyond": 0.1,
+    "again": 1.9
+   },
+   "recall_model": 0.732,
+   "recall_actions": 0.739,
+   "recall_actions_on_path": 0.184,
+   "precision_model": 0.864,
+   "predicted_from_path_m2": 22.0,
+   "base_rate": 0.047,
+   "n_actions": 29,
+   "n_actions_on_path": 2,
+   "ranks_on_path": [
+    14,
+    29
+   ],
+   "gain_on_path_m2": 5.7,
+   "gain_elsewhere_m2": 168.5,
+   "kinds_on_path": [
+    "closer",
+    "explore"
+   ],
+   "path_cells": {
+    "reach": 0.12,
+    "cut": 0.0,
+    "unknown": 0.71
+   },
+   "path_floor": {
+    "reach": 0.18,
+    "cut": 0.0,
+    "unknown": 0.79
+   },
+   "new_openings": 0,
+   "new_openings_near_path": 0,
+   "summary": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+     "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+     "n_rings": 16,
+     "beam_deg": 2.66,
+     "r_min_m": 0.5,
+     "max_range_m": 15.0,
+     "max_inc_deg": 60.0,
+     "motion_gain": 3.2,
+     "body_m": 0.5,
+     "min_space": {
+      "r_min_m": 0.5,
+      "body_width_m": 0.5,
+      "min_one_wall_width_m": 0.75,
+      "min_both_walls_width_m": 1.0
+     }
+    },
+    "elevation_deg": [
+     -48.0,
+     74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.76,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 2816.2,
+    "met_m2": 2418.1,
+    "met_pct": 85.9,
+    "deficit_m2": 398.1,
+    "deficit_by_kind": {
+     "closer": 151.5,
+     "enter": 48.0,
+     "explore": 50.7,
+     "blocked": 12.9,
+     "beyond": 9.3,
+     "again": 66.6,
+     "limit": 59.1
+    },
+    "deficit_never_seen_close_m2": 229.2,
+    "deficit_seen_close_m2": 168.9,
+    "closer_not_listed_m2": 47.7,
+    "met_pct_flat": 86.4,
+    "things_counted": false,
+    "by_class": {
+     "wall": {
+      "m2": 1566.9,
+      "met_pct": 87.5
+     },
+     "floor": {
+      "m2": 377.2,
+      "met_pct": 89.0
+     },
+     "ceiling": {
+      "m2": 592.9,
+      "met_pct": 84.3
+     },
+     "other_flat": {
+      "m2": 0.0,
+      "met_pct": 0.0
+     },
+     "edge": {
+      "m2": 279.2,
+      "met_pct": 76.1
+     },
+     "top": {
+      "m2": 110.1,
+      "met_pct": 74.8
+     },
+     "clutter": {
+      "m2": 264.2,
+      "met_pct": 48.0
+     }
+    },
+    "things_m2": 374.3,
+    "things_met_pct": 55.9,
+    "building_m2": 2816.2,
+    "building_met_pct": 85.9,
+    "hidden": {
+     "floor_under_things_m2": 20.5,
+     "wall_behind_things_m2": 88.4,
+     "wall_not_seen_m2": 138.2,
+     "things_footprint_m2": 93.3
+    },
+    "presumed": {
+     "presumed_wall_m2": 88.4,
+     "presumed_floor_m2": 20.5,
+     "unseen_wall_m2": 138.2
+    },
+    "p_fix": {
+     "flat": 0.95,
+     "edge": 0.8,
+     "top": 0.8,
+     "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 209.4,
+    "achieved_pct": {
+     "2.5 cm": 63.1,
+     "5 cm": 22.8,
+     "10 cm": 11.6,
+     "20 cm": 2.5
+    },
+    "floor": {
+     "reachable_m2": 274.0,
+     "standable_m2": 174.6,
+     "cut_off_m2": 27.4,
+     "no_floor_m2": 119.7,
+     "floor_seen_share": {
+      "reach": 0.92,
+      "cut": 0.52,
+      "nofloor": 0.02
+     },
+     "ceil_seen_share": {
+      "reach": 0.97,
+      "cut": 0.74,
+      "nofloor": 0.35
+     },
+     "local_floor": true,
+     "band": [
+      0.3,
+      2.0
+     ],
+     "openings": 2,
+     "traj_on_walk": 0.926,
+     "traj_on_stand": 0.856
+    },
+    "actions": 29,
+    "actions_gain_m2": 174.2,
+    "actions_gain_pct": 6.19,
+    "priority_actions": 11,
+    "priority_gain_m2": 117.1,
+    "priority_gain_pct": 4.16,
+    "time_s": {
+     "quality": 6.16,
+     "dense_grid": 20.9,
+     "plan": 9.3,
+     "total": 42.5
+    },
+    "recommendations": [
+     "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+     "58% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+     "42% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+     "Ceilings account for ~23% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+     "Wall/ceiling/floor corners account for ~17% of the deficit: turn the scanner towards them as you pass.",
+     "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+   }
+  }
+ ]
+}

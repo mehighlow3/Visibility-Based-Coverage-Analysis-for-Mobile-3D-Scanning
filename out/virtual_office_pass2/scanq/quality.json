@@ -3,8 +3,8 @@
   "scan": "virtual_office_pass2",
   "s_req_m": 0.05,
   "fill_ok": 1.0,
-  "range_m": 3.5,
-  "range_source": "auto-calibrated",
+  "range_m": 3.44,
+  "range_source": "auto-calibrated, capped at spec",
   "r_min_m": 0.5,
   "max_incidence_deg": 60.0,
   "d_stop_m": 5.0,
@@ -29,98 +29,100 @@
    79.0
   ],
   "floor_z": 0.07,
-  "ceil_z": 2.98,
+  "ceil_z": 2.97,
   "sensor_height_m": 1.48,
   "warnings": [],
-  "surface_m2": 687.2,
-  "met_m2": 625.1,
-  "met_pct": 91.0,
-  "deficit_m2": 62.0,
+  "surface_m2": 688.5,
+  "met_m2": 626.0,
+  "met_pct": 90.9,
+  "deficit_m2": 62.4,
   "deficit_by_kind": {
-   "closer": 52.3,
+   "closer": 40.9,
    "enter": 0.0,
    "explore": 0.1,
    "blocked": 0.2,
    "beyond": 0.0,
-   "limit": 9.3
+   "again": 11.6,
+   "limit": 9.5
   },
-  "deficit_never_seen_close_m2": 29.3,
-  "deficit_seen_close_m2": 32.8,
-  "closer_not_listed_m2": 14.8,
-  "met_pct_flat": 91.7,
+  "deficit_never_seen_close_m2": 31.7,
+  "deficit_seen_close_m2": 30.7,
+  "closer_not_listed_m2": 10.2,
+  "met_pct_flat": 91.6,
   "things_counted": false,
   "by_class": {
    "wall": {
-    "m2": 335.1,
-    "met_pct": 92.0
+    "m2": 334.8,
+    "met_pct": 91.7
    },
    "floor": {
-    "m2": 139.7,
-    "met_pct": 89.1
+    "m2": 142.6,
+    "met_pct": 89.2
    },
    "ceiling": {
-    "m2": 144.9,
-    "met_pct": 92.7
+    "m2": 143.2,
+    "met_pct": 93.1
    },
    "other_flat": {
-    "m2": 9.3,
-    "met_pct": 100.0
+    "m2": 9.4,
+    "met_pct": 99.0
    },
    "edge": {
-    "m2": 58.2,
-    "met_pct": 83.9
+    "m2": 58.5,
+    "met_pct": 84.4
    },
    "top": {
-    "m2": 16.9,
-    "met_pct": 80.0
+    "m2": 17.5,
+    "met_pct": 77.4
    },
    "clutter": {
-    "m2": 85.5,
-    "met_pct": 78.4
+    "m2": 86.3,
+    "met_pct": 77.1
    }
   },
-  "things_m2": 102.4,
-  "things_met_pct": 78.6,
-  "building_m2": 687.2,
-  "building_met_pct": 91.0,
+  "things_m2": 103.9,
+  "things_met_pct": 77.1,
+  "building_m2": 688.5,
+  "building_met_pct": 90.9,
   "hidden": {
-   "floor_under_things_m2": 2.8,
-   "wall_behind_things_m2": 6.2,
-   "wall_not_seen_m2": 1.6,
+   "floor_under_things_m2": 2.6,
+   "wall_behind_things_m2": 6.7,
+   "wall_not_seen_m2": 1.0,
    "things_footprint_m2": 20.3
   },
   "presumed": {
-   "presumed_wall_m2": 6.2,
-   "presumed_floor_m2": 2.8,
-   "unseen_wall_m2": 1.6
+   "presumed_wall_m2": 6.7,
+   "presumed_floor_m2": 2.6,
+   "unseen_wall_m2": 1.0
   },
   "p_fix": {
-   "flat": 0.9,
-   "edge": 0.85,
+   "flat": 0.95,
+   "edge": 0.8,
    "top": 0.8,
-   "clutter": 0.4
+   "clutter": 0.55
   },
   "closer_frac": 0.75,
-  "same_frac": 0.4,
-  "outside_m2": 86.9,
+  "same_frac": 0.0,
+  "second_look": false,
+  "outside_m2": 85.8,
   "achieved_pct": {
-   "2.5 cm": 50.6,
+   "2.5 cm": 50.5,
    "5 cm": 40.4,
    "10 cm": 8.0,
-   "20 cm": 1.0
+   "20 cm": 1.1
   },
   "floor": {
-   "reachable_m2": 120.6,
-   "standable_m2": 88.5,
-   "cut_off_m2": 2.2,
-   "no_floor_m2": 120.1,
+   "reachable_m2": 121.5,
+   "standable_m2": 88.9,
+   "cut_off_m2": 1.9,
+   "no_floor_m2": 122.1,
    "floor_seen_share": {
-    "reach": 0.96,
-    "cut": 0.87,
+    "reach": 0.97,
+    "cut": 0.99,
     "nofloor": 0.0
    },
    "ceil_seen_share": {
-    "reach": 0.95,
+    "reach": 0.93,
     "cut": 1.0,
     "nofloor": 0.0
    },
@@ -129,27 +131,28 @@
     0.3,
     2.0
    ],
-   "openings": 0,
+   "openings": 1,
    "traj_on_walk": 1.0,
-   "traj_on_stand": 0.983
+   "traj_on_stand": 0.967
   },
-  "actions": 4,
-  "actions_gain_m2": 30.7,
-  "actions_gain_pct": 4.47,
+  "actions": 2,
+  "actions_gain_m2": 29.1,
+  "actions_gain_pct": 4.23,
   "priority_actions": 1,
-  "priority_gain_m2": 25.3,
-  "priority_gain_pct": 3.68,
+  "priority_gain_m2": 27.5,
+  "priority_gain_pct": 3.99,
   "time_s": {
-   "quality": 1.51,
+   "quality": 1.56,
    "dense_grid": 4.7,
    "plan": 3.9,
-   "total": 10.7
+   "total": 10.8
   },
   "recommendations": [
-   "Keep within 3.5 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
-   "47% of failing area was never approached within 3.5 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
-   "53% of failing area was already seen within 3.5 m yet still had gaps: walk slightly slower (~0.5\u20130.8 m/s) and tilt gently so laser rings sweep across the surface.",
-   "Wall/ceiling/floor corners account for ~15% of the deficit: linger half a second when turning corners."
+   "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+   "51% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+   "49% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+   "Wall/ceiling/floor corners account for ~15% of the deficit: turn the scanner towards them as you pass.",
+   "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
   ]
  },
  "actions": [
@@ -159,146 +162,84 @@
     14.7,
     9.8
    ],
-   "gain_m2": 25.3,
-   "roi": 3.122,
-   "n_patches": 977,
-   "walk_m": 3.1,
+   "gain_m2": 27.5,
+   "roi": 3.273,
+   "n_patches": 963,
+   "walk_m": 3.4,
    "target": [
-    15.31,
-    10.18,
-    1.57
+    15.19,
+    10.3,
+    1.51
    ],
    "target_z": [
-    -0.01,
+    -0.0,
     3.0
    ],
-   "clearance_m": 0.94,
-   "area_m2": 28.9,
-   "gain_pct": 3.68,
+   "clearance_m": 0.86,
+   "area_m2": 29.1,
+   "gain_pct": 3.99,
    "priority": "high",
-   "new_m2": 25.0,
-   "closer_m2": 2.6,
-   "same_m2": 1.3,
+   "new_m2": 27.7,
+   "closer_m2": 1.4,
+   "same_m2": 0.0,
    "types": {
-    "wall": 10.4,
-    "floor": 7.9,
-    "ceiling": 9.9,
+    "wall": 11.6,
+    "floor": 7.5,
+    "ceiling": 9.3,
     "other_flat": 0.0,
-    "edge": 0.7
+    "edge": 0.8
    },
    "id": 1,
-   "unique_area_m2": 28.4
+   "unique_area_m2": 29.1
   },
   {
    "kind": "closer",
    "xy": [
-    7.5,
-    10.6
+    14.1,
+    7.8
    ],
-   "gain_m2": 2.2,
-   "roi": 0.381,
-   "n_patches": 98,
-   "walk_m": 0.8,
+   "gain_m2": 1.6,
+   "roi": 0.267,
+   "n_patches": 58,
+   "walk_m": 1.0,
    "target": [
-    7.85,
-    11.29,
-    0.96
+    14.7,
+    9.8,
+    0.15
    ],
    "target_z": [
     -0.0,
-    3.0
+    0.87
    ],
-   "clearance_m": 0.32,
-   "area_m2": 3.4,
-   "gain_pct": 0.32,
+   "clearance_m": 0.64,
+   "area_m2": 1.7,
+   "gain_pct": 0.23,
    "priority": "minor",
-   "new_m2": 0.6,
-   "closer_m2": 1.3,
-   "same_m2": 1.5,
+   "new_m2": 1.6,
+   "closer_m2": 0.1,
+   "same_m2": 0.0,
    "types": {
-    "wall": 1.0,
+    "wall": 0.3,
     "floor": 1.3,
-    "ceiling": 0.1,
-    "other_flat": 0.0,
-    "edge": 1.0
-   },
-   "id": 2,
-   "unique_area_m2": 3.4
-  },
-  {
-   "kind": "closer",
-   "xy": [
-    9.3,
-    1.8
-   ],
-   "gain_m2": 1.6,
-   "roi": 0.313,
-   "n_patches": 107,
-   "walk_m": 0.0,
-   "target": [
-    9.39,
-    0.86,
-    0.99
-   ],
-   "target_z": [
-    -0.0,
-    3.0
-   ],
-   "clearance_m": 0.5,
-   "area_m2": 3.9,
-   "gain_pct": 0.23,
-   "priority": "minor",
-   "new_m2": 0.2,
-   "closer_m2": 0.2,
-   "same_m2": 3.5,
-   "types": {
-    "wall": 2.5,
-    "floor": 0.8,
-    "ceiling": 0.2,
-    "other_flat": 0.0,
-    "edge": 0.5
-   },
-   "id": 3,
-   "unique_area_m2": 3.9
-  },
-  {
-   "kind": "closer",
-   "xy": [
-    13.9,
-    8.0
-   ],
-   "gain_m2": 1.6,
-   "roi": 0.265,
-   "n_patches": 78,
-   "walk_m": 0.9,
-   "target": [
-    14.65,
-    9.42,
-    0.69
-   ],
-   "target_z": [
-    -0.0,
-    3.0
-   ],
-   "clearance_m": 0.81,
-   "area_m2": 2.2,
-   "gain_pct": 0.23,
-   "priority": "minor",
-   "new_m2": 1.3,
-   "closer_m2": 0.5,
-   "same_m2": 0.3,
-   "types": {
-    "wall": 0.6,
-    "floor": 1.1,
-    "ceiling": 0.5,
+    "ceiling": 0.0,
     "other_flat": 0.0,
     "edge": 0.0
    },
-   "id": 4,
-   "unique_area_m2": 1.9
+   "id": 2,
+   "unique_area_m2": 1.7
   }
  ],
- "openings": [],
+ "openings": [
+  {
+   "xy": [
+    15.1,
+    7.43
+   ],
+   "width_m": 0.8,
+   "beyond_m2": 112.7,
+   "walk_m": 1.1
+  }
+ ],
  "frame": {
   "origin_xy": [
    -7.6000000000000005,
@@ -307,7 +248,7 @@
   "res_m": 0.1,
   "shape": [
    322,
-   271
+   272
   ]
  }
 }

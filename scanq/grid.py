@@ -2,7 +2,8 @@
 
 Labels: 1 occupied, 0 free (a ray passed through), -1 unknown (no ray ever).
 
-Floor map (2-D, from the body-height band above the local floor, 0.30-2.0 m):
+Floor map (2-D, from the body-height band above the floor, 0.30-2.0 m; on ramps and
+split-levels above the local floor height read under the walk, local_floor_grid):
     blocked      any occupied cell in the band (walls, desks, chairs, low furniture)
     open         no occupied cell and >= OPEN_MIN of the band seen free
     unknown      no occupied cell and >= UNK_MIN of the band unknown
@@ -27,7 +28,9 @@ BAND = (0.30, 2.0)           # m above the local floor (catches chairs/low table
 FLOOR_TOL = 0.3              # m: a floor counts as seen if a cell within this of local floor height is occupied
 SUPPORT_MIN = 0.2            # share of a cut-off region's columns with a floor seen
 CEIL_SUPPORT_MIN = 0.15      # ... and overhead ceiling (occupied over free air) on indoor scans (excludes ground-floor streets)
-LOCAL_FLOOR_SPAN = 0.35      # m: traj_z p98-p2 span above which a local floor-height map is built (ramps/split-levels)
+LOCAL_FLOOR_SPAN = 0.35      # m: p98-p2 span of the floor heights under the walk above which a local floor map is built
+FLOOR_BELOW = (0.8, 2.3)     # m below the sensor where the floor under a walk sample is looked for
+FLOOR_HALF = 2               # cells: ... over a (2 * FLOOR_HALF + 1)^2 block of columns (0.5 m at 0.10 m)
 S4 = ndimage.generate_binary_structure(2, 1)
 S8 = np.ones((3, 3), bool)
 
@@ -57,27 +60,45 @@ def ceiling_height(Q, traj_z, floor_z):
     return cz if cz > floor_z + 1.6 else None
 
 
-def local_floor_grid(traj, gl_xy, shape_xy, res, floor_z, sensor_h):
-    """Per-column local floor height for split-levels/ramps; returns (None, False) on flat single-level scans."""
+def local_floor_grid(G, traj):
+    """Per-column floor height for ramps/split-levels, read from the floor the walk stood on.
+
+    Under each walked cell: the lowest occupied cell FLOOR_BELOW (0.8-2.3 m) below the sensor,
+    median over a 5 x 5 block of columns. The sensor height itself is not used as the floor
+    height: a handheld scanner is raised and lowered by up to a metre along the walk, the floor
+    is not. Returns (None, False) when these floor heights span <= LOCAL_FLOOR_SPAN; the scan
+    then uses its one floor height."""
+    traj = np.asarray(traj, float)
     if traj.ndim < 2 or traj.shape[1] < 3 or len(traj) < 2:
         return None, False
-    span = float(np.percentile(traj[:, 2], 98) - np.percentile(traj[:, 2], 2))
-    if span <= LOCAL_FLOOR_SPAN:
+    L, gl, res = G["L"], G["gl"], G["res"]
+    shape_xy, h = L.shape[:2], FLOOR_HALF
+    ij = np.floor(traj[:, :2] / res).astype(np.int64) - gl[:2]
+    ok = ((ij >= h) & (ij < np.array(shape_xy) - h)).all(1)
+    if ok.sum() < 2:
         return None, False
-    ij = np.floor(traj[:, :2] / res).astype(np.int64) - gl_xy
-    ok = ((ij >= 0) & (ij < np.array(shape_xy))).all(1)
-    if not ok.any():
+    key = ij[ok, 0] * shape_xy[1] + ij[ok, 1]
+    uk, inv = np.unique(key, return_inverse=True)
+    zc = np.bincount(inv, traj[ok, 2]) / np.bincount(inv)        # mean sensor height per walked cell
+    ci, cj = uk // shape_xy[1], uk % shape_xy[1]
+    fz = np.full(len(uk), np.nan)
+    for n in range(len(uk)):
+        k0 = max(int(np.floor((zc[n] - FLOOR_BELOW[1]) / res)) - gl[2], 0)
+        k1 = min(int(np.ceil((zc[n] - FLOOR_BELOW[0]) / res)) - gl[2], L.shape[2])
+        if k1 <= k0:
+            continue
+        occ = L[ci[n] - h:ci[n] + h + 1, cj[n] - h:cj[n] + h + 1, k0:k1] == 1
+        has = occ.any(2)
+        if has.sum() >= 3:
+            fz[n] = (np.median(np.argmax(occ, axis=2)[has]) + k0 + gl[2] + 0.5) * res
+    m = np.isfinite(fz)
+    if m.sum() < 10 or float(np.percentile(fz[m], 98) - np.percentile(fz[m], 2)) <= LOCAL_FLOOR_SPAN:
         return None, False
-    ij, zf = ij[ok], traj[ok, 2] - sensor_h
-    z_sum = np.zeros(shape_xy, np.float64)
-    z_cnt = np.zeros(shape_xy, np.int32)
-    np.add.at(z_sum, (ij[:, 0], ij[:, 1]), zf)
-    np.add.at(z_cnt, (ij[:, 0], ij[:, 1]), 1)
-    has = z_cnt > 0
-    z_seed = np.where(has, z_sum / np.maximum(z_cnt, 1), floor_z)
+    seed = np.full(shape_xy, np.nan)
+    seed[ci[m], cj[m]] = fz[m]
+    has = np.isfinite(seed)
     _, idx = ndimage.distance_transform_edt(~has, return_indices=True)
-    fz_xy = z_seed[idx[0], idx[1]]
-    fz_xy = ndimage.gaussian_filter(fz_xy, sigma=3.0)
+    fz_xy = ndimage.gaussian_filter(seed[idx[0], idx[1]], sigma=3.0)
     return fz_xy.astype(np.float32), True
 
 
@@ -109,7 +130,7 @@ def geodesic(mask, seed, res):
     return d
 
 
-def floor_map(G, floor_z, traj, radius=8.0, band=BAND, body_m=BODY_M, ceil_z=None, sensor_h=1.55):
+def floor_map(G, floor_z, traj, radius=8.0, band=BAND, body_m=BODY_M, ceil_z=None):
     L, gl, res = G["L"], G["gl"], G["res"]
     traj = np.asarray(traj, float)
     traj_xy = traj[:, :2]
@@ -121,7 +142,7 @@ def floor_map(G, floor_z, traj, radius=8.0, band=BAND, body_m=BODY_M, ceil_z=Non
     if ceil_z is not None:
         band_hi = min(band_hi, max(band_lo + 0.4, (ceil_z - floor_z) - 0.18))
     band_use = (band_lo, round(band_hi, 2))
-    fz_xy, is_local = local_floor_grid(traj, gl[:2], shape, res, floor_z, sensor_h)
+    fz_xy, is_local = local_floor_grid(G, traj)
     if not is_local:
         k0 = max(int(np.floor((floor_z + band_lo) / res)) - gl[2], 0)
         k1 = min(int(np.ceil((floor_z + band_hi) / res)) - gl[2], nz_grid)

@@ -169,7 +169,8 @@ def test_4_rotated_45():
     R = A.assess(B, s_req=0.05, log=lambda s: None)
     s = R["summary"]
     # Compare scanq wall_m2 against true interior wall area (~(7.6+5.6)*2*3 = 79.2 m2) and met_pct
-    ok = (s["met_pct"] >= 75.0) and (60.0 <= s["by_class"]["wall"]["m2"] <= 95.0) and (s["presumed"]["presumed_wall_m2"] >= 1.0)
+    # within 10 % of the true 79.2 m2 (some wall area near the corners is graded as edge)
+    ok = (s["met_pct"] >= 75.0) and (0.90 * 79.2 <= s["by_class"]["wall"]["m2"] <= 1.10 * 79.2) and (s["presumed"]["presumed_wall_m2"] >= 1.0)
     return ok, dict(
         met_pct=s["met_pct"],
         wall_m2=s["by_class"]["wall"]["m2"],
@@ -298,7 +299,8 @@ def test_7_custom_s():
     x_min_painted, x_max_painted = float(wx.min()), float(wx.max())
     # True walls sit at x = 0.2 and x = 11.8! If kk=round(0.16/0.10)=2 bug exists, x_max drifts to ~14.7 m!
     drift = max(abs(x_min_painted - 0.1), abs(x_max_painted - 11.9))
-    ok = (drift < 0.45) and (abs(R["summary"]["s_req_m"] - 0.04) < 1e-6)
+    # at most one 0.16 m patch of drift (the old kk rounding bug drifted ~2.8 m)
+    ok = (drift <= R["B"]["store"].g + 1e-9) and (abs(R["summary"]["s_req_m"] - 0.04) < 1e-6)
     return ok, dict(
         g=R["B"]["store"].g,
         painted_x_range=[round(x_min_painted, 2), round(x_max_painted, 2)],
@@ -342,14 +344,17 @@ def test_8_zero_deficit_and_cramped():
     iy0, iy1 = int(round(1.35 / res)) - gl[1], int(round(2.05 / res)) - gl[1]
     hall_reach = F["reach"][max(ix0, 0):ix1, max(iy0, 0):iy1]
     hall_connected = bool(hall_reach.size > 0 and hall_reach.any(axis=1).all())
+    hall_stand = F["stand_reach"][max(ix0, 0):ix1, max(iy0, 0):iy1]
+    hall_stand_connected = bool(hall_stand.size > 0 and hall_stand.any(axis=1).all())
     # Both rooms were walked: cut_off_m2 should be ~0, reachable should cover both rooms (> 10 m2)
-    ok = (html_ok and hall_connected and (s["floor"]["cut_off_m2"] < 0.5)
+    ok = (html_ok and hall_connected and hall_stand_connected and (s["floor"]["cut_off_m2"] < 0.5)
           and (s["floor"]["reachable_m2"] >= 10.0) and (s["met_pct"] >= 85.0))
     return ok, dict(
         met_pct=s["met_pct"],
         reachable_m2=s["floor"]["reachable_m2"],
         standable_m2=s["floor"]["standable_m2"],
         hall_connected=hall_connected,
+        hall_stand_connected=hall_stand_connected,
         cut_off_m2=s["floor"]["cut_off_m2"],
         actions=s["actions"],
         html_ok=html_ok,

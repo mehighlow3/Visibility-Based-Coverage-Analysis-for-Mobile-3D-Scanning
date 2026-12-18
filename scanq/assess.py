@@ -85,7 +85,7 @@ def _recommendations(s_req, R, spec, summary, acts, by_class):
 
 def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min_gain=1.0,
            lattice_traj=None, log=print, things=False, spec: SensorSpec = RAVEN,
-           fill_ok=quality.FILL_OK, d_stop=5.0):
+           fill_ok=quality.FILL_OK, d_stop=5.0, sensor_h=None):
     """B: dict from build/session. lattice_traj: trajectory that fixes the analysis box and
     domain (pass the FULL walk when assessing a scan with part of the walk deleted).
     things: if False (default) the requirement is asked of the building only; furniture
@@ -102,7 +102,7 @@ def assess(B, s_req=0.05, R="auto", max_inc_deg=None, radius=8.0, cell=0.20, min
     ltraj = B["traj_full"] if lattice_traj is None else lattice_traj
     floor_z = grid.floor_height(Q, B["traj"][:, 2])
     ceil_z = grid.ceiling_height(Q, B["traj"][:, 2], floor_z)
-    sensor_h = float(np.median(B["traj"][:, 2]) - floor_z)
+    sensor_h = float(np.median(B["traj"][:, 2]) - floor_z) if sensor_h is None else float(sensor_h)
     # Dynamic Z bounds: avoids clipping tall halls (> 6 m) AND skips empty air above normal ceilings (~35% faster dense_grid!)
     z_lo = min(floor_z - 0.4, float(ltraj[:, 2].min()) - max(sensor_h, 1.0) - 0.4)
     p99_z = float(np.percentile(Q["centre"][:, 2], 99)) if len(Q["centre"]) else floor_z + 3.5

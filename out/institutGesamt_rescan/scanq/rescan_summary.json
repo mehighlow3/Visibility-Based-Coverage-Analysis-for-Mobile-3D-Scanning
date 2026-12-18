@@ -1,0 +1,656 @@
+{
+  "first": "institutGesamt",
+  "second": "20261214181715",
+  "registration": {
+    "fitness": 0.745,
+    "rmse_cm": 4.6,
+    "tilt_deg": 0.79,
+    "rotation_deg": 28.2,
+    "shift_m": 7.77,
+    "dz_m": 0.4,
+    "surface_offset": {
+      "n_patches": 5018,
+      "median_cm": 0.5,
+      "p90_cm": 1.3
+    }
+  },
+  "walk": {
+    "pass1_m": 396.3,
+    "pass1_s": 1446.2,
+    "rescan_m": 44.2,
+    "rescan_s": 128.1,
+    "total_m": 440.4
+  },
+  "store": {
+    "patches_first": 171634,
+    "patches_second": 21533,
+    "patches_merged": 178390
+  },
+  "before": {
+    "scan": "institutGesamt",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+      "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+      "n_rings": 16,
+      "beam_deg": 2.66,
+      "r_min_m": 0.5,
+      "max_range_m": 15.0,
+      "max_inc_deg": 60.0,
+      "motion_gain": 3.2,
+      "body_m": 0.5,
+      "min_space": {
+        "r_min_m": 0.5,
+        "body_width_m": 0.5,
+        "min_one_wall_width_m": 0.75,
+        "min_both_walls_width_m": 1.0
+      }
+    },
+    "elevation_deg": [
+      -48.0,
+      74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.71,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 3076.4,
+    "met_m2": 2676.5,
+    "met_pct": 87.0,
+    "deficit_m2": 400.0,
+    "deficit_by_kind": {
+      "closer": 159.5,
+      "enter": 48.1,
+      "explore": 37.7,
+      "blocked": 13.8,
+      "beyond": 9.6,
+      "again": 68.6,
+      "limit": 62.6
+    },
+    "deficit_never_seen_close_m2": 224.9,
+    "deficit_seen_close_m2": 175.1,
+    "closer_not_listed_m2": 52.4,
+    "met_pct_flat": 87.6,
+    "things_counted": false,
+    "by_class": {
+      "wall": {
+        "m2": 1696.9,
+        "met_pct": 88.2
+      },
+      "floor": {
+        "m2": 434.9,
+        "met_pct": 89.5
+      },
+      "ceiling": {
+        "m2": 638.7,
+        "met_pct": 87.1
+      },
+      "other_flat": {
+        "m2": 0.0,
+        "met_pct": 0.0
+      },
+      "edge": {
+        "m2": 306.0,
+        "met_pct": 76.6
+      },
+      "top": {
+        "m2": 139.1,
+        "met_pct": 74.4
+      },
+      "clutter": {
+        "m2": 282.6,
+        "met_pct": 49.5
+      }
+    },
+    "things_m2": 421.6,
+    "things_met_pct": 57.7,
+    "building_m2": 3076.4,
+    "building_met_pct": 87.0,
+    "hidden": {
+      "floor_under_things_m2": 22.7,
+      "wall_behind_things_m2": 90.0,
+      "wall_not_seen_m2": 132.1,
+      "things_footprint_m2": 110.8
+    },
+    "presumed": {
+      "presumed_wall_m2": 90.0,
+      "presumed_floor_m2": 22.7,
+      "unseen_wall_m2": 132.1
+    },
+    "p_fix": {
+      "flat": 0.95,
+      "edge": 0.8,
+      "top": 0.8,
+      "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 211.6,
+    "achieved_pct": {
+      "2.5 cm": 64.3,
+      "5 cm": 22.7,
+      "10 cm": 10.9,
+      "20 cm": 2.1
+    },
+    "floor": {
+      "reachable_m2": 305.1,
+      "standable_m2": 192.5,
+      "cut_off_m2": 31.9,
+      "no_floor_m2": 139.4,
+      "floor_seen_share": {
+        "reach": 0.93,
+        "cut": 0.56,
+        "nofloor": 0.02
+      },
+      "ceil_seen_share": {
+        "reach": 0.97,
+        "cut": 0.78,
+        "nofloor": 0.32
+      },
+      "local_floor": true,
+      "band": [
+        0.3,
+        2.0
+      ],
+      "openings": 3,
+      "traj_on_walk": 0.926,
+      "traj_on_stand": 0.853
+    },
+    "actions": 27,
+    "actions_gain_m2": 165.6,
+    "actions_gain_pct": 5.38,
+    "priority_actions": 12,
+    "priority_gain_m2": 114.9,
+    "priority_gain_pct": 3.73,
+    "time_s": {
+      "quality": 7.17,
+      "dense_grid": 20.8,
+      "plan": 8.9,
+      "total": 42.6
+    },
+    "recommendations": [
+      "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+      "56% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+      "44% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+      "Ceilings account for ~21% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+      "Wall/ceiling/floor corners account for ~18% of the deficit: turn the scanner towards them as you pass.",
+      "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+  },
+  "after": {
+    "scan": "institutGesamt+20261214181715",
+    "s_req_m": 0.05,
+    "fill_ok": 1.0,
+    "range_m": 3.44,
+    "range_source": "auto-calibrated, capped at spec",
+    "r_min_m": 0.5,
+    "max_incidence_deg": 60.0,
+    "d_stop_m": 5.0,
+    "sensor": {
+      "name": "3DMakerpro Raven (Vanjee WLR-722Z)",
+      "n_rings": 16,
+      "beam_deg": 2.66,
+      "r_min_m": 0.5,
+      "max_range_m": 15.0,
+      "max_inc_deg": 60.0,
+      "motion_gain": 3.2,
+      "body_m": 0.5,
+      "min_space": {
+        "r_min_m": 0.5,
+        "body_width_m": 0.5,
+        "min_one_wall_width_m": 0.75,
+        "min_both_walls_width_m": 1.0
+      }
+    },
+    "elevation_deg": [
+      -48.0,
+      74.0
+    ],
+    "floor_z": -1.08,
+    "ceil_z": 2.79,
+    "sensor_height_m": 1.61,
+    "warnings": [],
+    "surface_m2": 3154.6,
+    "met_m2": 2777.5,
+    "met_pct": 88.0,
+    "deficit_m2": 377.1,
+    "deficit_by_kind": {
+      "closer": 129.3,
+      "enter": 49.2,
+      "explore": 37.6,
+      "blocked": 14.9,
+      "beyond": 9.7,
+      "again": 71.3,
+      "limit": 65.2
+    },
+    "deficit_never_seen_close_m2": 195.9,
+    "deficit_seen_close_m2": 181.2,
+    "closer_not_listed_m2": 50.8,
+    "met_pct_flat": 88.6,
+    "things_counted": false,
+    "by_class": {
+      "wall": {
+        "m2": 1754.1,
+        "met_pct": 89.2
+      },
+      "floor": {
+        "m2": 441.5,
+        "met_pct": 90.7
+      },
+      "ceiling": {
+        "m2": 644.9,
+        "met_pct": 88.3
+      },
+      "other_flat": {
+        "m2": 0.0,
+        "met_pct": 0.0
+      },
+      "edge": {
+        "m2": 314.2,
+        "met_pct": 77.5
+      },
+      "top": {
+        "m2": 141.6,
+        "met_pct": 74.7
+      },
+      "clutter": {
+        "m2": 278.9,
+        "met_pct": 50.5
+      }
+    },
+    "things_m2": 420.5,
+    "things_met_pct": 58.7,
+    "building_m2": 3154.6,
+    "building_met_pct": 88.0,
+    "hidden": {
+      "floor_under_things_m2": 24.1,
+      "wall_behind_things_m2": 90.4,
+      "wall_not_seen_m2": 127.4,
+      "things_footprint_m2": 114.0
+    },
+    "presumed": {
+      "presumed_wall_m2": 90.4,
+      "presumed_floor_m2": 24.1,
+      "unseen_wall_m2": 127.4
+    },
+    "p_fix": {
+      "flat": 0.95,
+      "edge": 0.8,
+      "top": 0.8,
+      "clutter": 0.55
+    },
+    "closer_frac": 0.75,
+    "same_frac": 0.0,
+    "second_look": false,
+    "outside_m2": 211.5,
+    "achieved_pct": {
+      "2.5 cm": 66.3,
+      "5 cm": 21.7,
+      "10 cm": 10.0,
+      "20 cm": 1.9
+    },
+    "floor": {
+      "reachable_m2": 305.0,
+      "standable_m2": 191.6,
+      "cut_off_m2": 39.7,
+      "no_floor_m2": 139.4,
+      "floor_seen_share": {
+        "reach": 0.94,
+        "cut": 0.62,
+        "nofloor": 0.02
+      },
+      "ceil_seen_share": {
+        "reach": 0.98,
+        "cut": 0.75,
+        "nofloor": 0.32
+      },
+      "local_floor": true,
+      "band": [
+        0.3,
+        2.0
+      ],
+      "openings": 0,
+      "traj_on_walk": 0.923,
+      "traj_on_stand": 0.829
+    },
+    "actions": 26,
+    "actions_gain_m2": 138.9,
+    "actions_gain_pct": 4.4,
+    "priority_actions": 10,
+    "priority_gain_m2": 87.7,
+    "priority_gain_pct": 2.78,
+    "time_s": {
+      "quality": 7.29,
+      "dense_grid": 21.2,
+      "plan": 8.9,
+      "total": 44.0
+    },
+    "recommendations": [
+      "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
+      "52% of failing area was never approached within 3.44 m: walk into room corners and all the way to corridor ends instead of scanning from doorways.",
+      "48% of failing area was already seen within 3.44 m and still has gaps: next time come at least a quarter closer, or pass it twice. On the test building a closer view fixed 88% of such surface, and a second pass 65% where it doubled the points.",
+      "Ceilings account for ~20% of the deficit: in tall rooms and wide corridors, tilt the scanner up so the ceiling stays in view.",
+      "Wall/ceiling/floor corners account for ~19% of the deficit: turn the scanner towards them as you pass.",
+      "Check cut-off spaces and openings on the map before leaving the site\u2014dismiss out-of-scope hallways or locked rooms so only real omissions stay on the list."
+    ]
+  },
+  "diff_breakdown": {
+    "pass1_met_m2": 2675.8,
+    "fixed_by_rescan_m2": 34.1,
+    "new_met_m2": 68.6,
+    "still_fail_old_m2": 366.6,
+    "new_fail_m2": 9.5
+  },
+  "targeted": {
+    "stop_ids": [
+      1,
+      6
+    ],
+    "label": "#1 & #6",
+    "short": "#1/6",
+    "combined": {
+      "pct": 89.6,
+      "fixed_m2": 26.18,
+      "area_m2": 29.22
+    },
+    "rescan_alone_m2": 25.6,
+    "predicted_gain_m2": 27.4,
+    "achieved_vs_predicted_pct": 95.5,
+    "actions": [
+      {
+        "id": 1,
+        "kind": "closer",
+        "label": "Orange #1",
+        "xy": [
+          -1.9,
+          16.7
+        ],
+        "min_dist_m": 0.54,
+        "predicted_gain_m2": 22.6,
+        "target_area_m2": 24.1,
+        "fixed_m2": 22.56,
+        "fixed_pct": 93.6,
+        "by_class": {
+          "wall": {
+            "pct": 92.7,
+            "fixed_m2": 11.44,
+            "area_m2": 12.34
+          },
+          "floor": {
+            "pct": 100.0,
+            "fixed_m2": 2.87,
+            "area_m2": 2.87
+          },
+          "ceiling": {
+            "pct": 96.4,
+            "fixed_m2": 6.38,
+            "area_m2": 6.61
+          },
+          "edge": {
+            "pct": 82.3,
+            "fixed_m2": 1.87,
+            "area_m2": 2.28
+          }
+        }
+      },
+      {
+        "id": 6,
+        "kind": "closer",
+        "label": "Orange #6",
+        "xy": [
+          -1.5,
+          14.3
+        ],
+        "min_dist_m": 0.06,
+        "predicted_gain_m2": 4.8,
+        "target_area_m2": 5.12,
+        "fixed_m2": 3.62,
+        "fixed_pct": 70.7,
+        "by_class": {
+          "wall": {
+            "pct": 62.4,
+            "fixed_m2": 1.48,
+            "area_m2": 2.37
+          },
+          "floor": {
+            "pct": 82.6,
+            "fixed_m2": 1.44,
+            "area_m2": 1.74
+          },
+          "ceiling": {
+            "pct": 78.1,
+            "fixed_m2": 0.36,
+            "area_m2": 0.46
+          },
+          "edge": {
+            "pct": 62.5,
+            "fixed_m2": 0.34,
+            "area_m2": 0.54
+          }
+        }
+      }
+    ]
+  },
+  "targeted_1_6": {
+    "stop_ids": [
+      1,
+      6
+    ],
+    "label": "#1 & #6",
+    "short": "#1/6",
+    "combined": {
+      "pct": 89.6,
+      "fixed_m2": 26.18,
+      "area_m2": 29.22
+    },
+    "rescan_alone_m2": 25.6,
+    "predicted_gain_m2": 27.4,
+    "achieved_vs_predicted_pct": 95.5,
+    "actions": [
+      {
+        "id": 1,
+        "kind": "closer",
+        "label": "Orange #1",
+        "xy": [
+          -1.9,
+          16.7
+        ],
+        "min_dist_m": 0.54,
+        "predicted_gain_m2": 22.6,
+        "target_area_m2": 24.1,
+        "fixed_m2": 22.56,
+        "fixed_pct": 93.6,
+        "by_class": {
+          "wall": {
+            "pct": 92.7,
+            "fixed_m2": 11.44,
+            "area_m2": 12.34
+          },
+          "floor": {
+            "pct": 100.0,
+            "fixed_m2": 2.87,
+            "area_m2": 2.87
+          },
+          "ceiling": {
+            "pct": 96.4,
+            "fixed_m2": 6.38,
+            "area_m2": 6.61
+          },
+          "edge": {
+            "pct": 82.3,
+            "fixed_m2": 1.87,
+            "area_m2": 2.28
+          }
+        }
+      },
+      {
+        "id": 6,
+        "kind": "closer",
+        "label": "Orange #6",
+        "xy": [
+          -1.5,
+          14.3
+        ],
+        "min_dist_m": 0.06,
+        "predicted_gain_m2": 4.8,
+        "target_area_m2": 5.12,
+        "fixed_m2": 3.62,
+        "fixed_pct": 70.7,
+        "by_class": {
+          "wall": {
+            "pct": 62.4,
+            "fixed_m2": 1.48,
+            "area_m2": 2.37
+          },
+          "floor": {
+            "pct": 82.6,
+            "fixed_m2": 1.44,
+            "area_m2": 1.74
+          },
+          "ceiling": {
+            "pct": 78.1,
+            "fixed_m2": 0.36,
+            "area_m2": 0.46
+          },
+          "edge": {
+            "pct": 62.5,
+            "fixed_m2": 0.34,
+            "area_m2": 0.54
+          }
+        }
+      }
+    ]
+  },
+  "selectivity": {
+    "predicted": {
+      "pct": 71.6,
+      "fixed_m2": 29.27,
+      "area_m2": 40.9
+    },
+    "not_predicted_6m": {
+      "pct": 1.1,
+      "fixed_m2": 0.69,
+      "area_m2": 60.53
+    },
+    "elsewhere": {
+      "pct": 0.0,
+      "fixed_m2": 0.13,
+      "area_m2": 447.51
+    }
+  },
+  "cdfs": {
+    "levels_cm": [
+      2.5,
+      5.0,
+      10.0,
+      20.0
+    ],
+    "targeted": {
+      "label": "Targeted #1 & #6 patches",
+      "before_m2": 29.2,
+      "after_m2": 29.2,
+      "before": [
+        0.0,
+        0.0,
+        86.3,
+        100.0
+      ],
+      "after": [
+        78.6,
+        89.59,
+        94.6,
+        95.35
+      ]
+    },
+    "zone": {
+      "label": "Rescan zone (\u22646 m of walk)",
+      "before_m2": 1186.3,
+      "after_m2": 1264.4,
+      "before": [
+        69.11,
+        89.48,
+        98.36,
+        100.0
+      ],
+      "after": [
+        73.82,
+        91.95,
+        98.78,
+        100.0
+      ]
+    },
+    "full": {
+      "label": "Full building (institutGesamt)",
+      "before_m2": 3076.4,
+      "after_m2": 3154.6,
+      "before": [
+        64.33,
+        87.0,
+        97.88,
+        100.0
+      ],
+      "after": [
+        66.33,
+        88.05,
+        98.06,
+        100.0
+      ]
+    }
+  },
+  "by_class_compare": [
+    {
+      "key": "wall",
+      "name": "Walls",
+      "b_m2": 1696.9,
+      "b_pct": 88.2,
+      "b_met": 1496.7,
+      "a_m2": 1754.1,
+      "a_pct": 89.2,
+      "a_met": 1564.7,
+      "d_met": 68.0,
+      "d_pct": 1.0
+    },
+    {
+      "key": "floor",
+      "name": "Floor",
+      "b_m2": 434.9,
+      "b_pct": 89.5,
+      "b_met": 389.2,
+      "a_m2": 441.5,
+      "a_pct": 90.7,
+      "a_met": 400.4,
+      "d_met": 11.2,
+      "d_pct": 1.2
+    },
+    {
+      "key": "ceiling",
+      "name": "Ceiling",
+      "b_m2": 638.7,
+      "b_pct": 87.1,
+      "b_met": 556.3,
+      "a_m2": 644.9,
+      "a_pct": 88.3,
+      "a_met": 569.4,
+      "d_met": 13.1,
+      "d_pct": 1.2
+    },
+    {
+      "key": "edge",
+      "name": "Edges & corners",
+      "b_m2": 306.0,
+      "b_pct": 76.6,
+      "b_met": 234.4,
+      "a_m2": 314.2,
+      "a_pct": 77.5,
+      "a_met": 243.5,
+      "d_met": 9.1,
+      "d_pct": 0.9
+    }
+  ]
+}

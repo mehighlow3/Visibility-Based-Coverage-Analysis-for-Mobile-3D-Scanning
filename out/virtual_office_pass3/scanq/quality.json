@@ -142,9 +142,9 @@
   "priority_gain_m2": 0,
   "priority_gain_pct": 0.0,
   "time_s": {
-   "quality": 1.59,
-   "dense_grid": 4.8,
-   "plan": 3.2,
+   "quality": 1.58,
+   "dense_grid": 4.7,
+   "plan": 3.3,
    "total": 10.0
   },
   "recommendations": [

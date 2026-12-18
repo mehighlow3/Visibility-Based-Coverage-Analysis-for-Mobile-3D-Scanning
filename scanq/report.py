@@ -6,14 +6,47 @@ import zlib
 
 import numpy as np
 
-KIND_RGB = {"closer": (232, 120, 20), "enter": (200, 40, 60), "explore": (130, 60, 190),
-            "no_floor": (110, 150, 170), "blocked": (120, 120, 120), "beyond": (78, 86, 118)}
+# Colour-blind-safe architectural palette (Okabe-Ito teal/vermilion): intuitive green-teal vs vermilion-red
+# with verified deuteranopia/protanopia separation, calm slate-hatched unobserved space (no pink halo), bold walk.
+KIND_RGB = {"closer": (232, 120, 20), "enter": (0, 114, 178), "explore": (124, 58, 210),
+            "no_floor": (122, 150, 168), "blocked": (130, 136, 148), "beyond": (98, 104, 152)}
 KIND_TEXT = {"closer": "Stand here", "enter": "Get into this space", "explore": "Not seen yet: go and look"}
 KIND_NAMES = ("closer", "enter", "explore", "no_floor", "blocked", "beyond")
 TYPE_TEXT = {"wall": "walls", "floor": "floor", "ceiling": "ceiling", "other_flat": "tilted flat surfaces",
              "edge": "edges and corners", "top": "table tops and shelves", "clutter": "clutter"}
-NOFLOOR_RGB = (214, 232, 236)
-THING_RGB = (222, 206, 178)
+NOFLOOR_RGB = (234, 240, 244)        # window / no floor: pale cool ice-mist, distinct from walkable floor
+THING_RGB = (150, 134, 112)          # furniture footprint: warm mid-brown taupe, far darker than unvisited floor
+REACH_RGB = (174, 210, 240)          # walkable floor connected to the walk
+CUT_RGB = (254, 238, 152)            # floor seen but not connected to the walk ("unvisited")
+WALL_RGB = (44, 48, 56)
+UNOBS_RGB = (224, 52, 34)            # wall not observed: vivid vermilion-red vertical markers (no green on plan)
+UNOBS_BG = (224, 228, 236)           # unobserved space: calm architectural slate-grey tint
+UNOBS_HATCH = (156, 166, 184)        # crisp architectural diagonal hatch lines (clear without neon pink halo)
+PRESUMED_RGB = (196, 102, 168)       # presumed wall: no points, an obstacle stands in front
+MET_RGB = (20, 184, 166)             # cyan-teal (#14b8a6): green-teal feel, colorblind-safe vs vermilion
+WALK_CSS = "#111827"
+TARGET_CSS = "#fde047"
+HATCH = 4                            # hatch period at scale=1 (at scale=2, crisp thin lines every 6 sub-pixels)
+
+
+def _css(c):
+    return "rgb(%d,%d,%d)" % tuple(c)
+
+
+def plan_legend():
+    """Legend of the 'Where to go' plan, shared by scan_check.html and the virtual office page:
+    [css background, label, swatch kind ('' square, 'ln' line, 'dot' circle, 'sq' rounded square, 'hx' hex, 'tg' target, 'rg' range)]."""
+    hatch = f"repeating-linear-gradient(45deg,{_css(UNOBS_HATCH)} 0 1.4px,{_css(UNOBS_BG)} 1.4px 4.6px)"
+    return [[_css(REACH_RGB), "Walkable floor", ""], [_css(CUT_RGB), "Unvisited floor", ""],
+            [hatch, "Not observed", ""], [_css(UNOBS_RGB), "Unobserved wall", ""],
+            [_css(PRESUMED_RGB), "Presumed wall", ""], [_css(THING_RGB), "Furniture", ""],
+            [_css(WALL_RGB), "Walls / obstacles", ""], [_css(NOFLOOR_RGB), "Window / no floor", ""],
+            [_css(KIND_RGB["closer"]), "Failing: closer", ""], [_css(KIND_RGB["enter"]), "Failing: enter", ""],
+            [_css(KIND_RGB["explore"]), "Failing: go &amp; look", ""], [_css(KIND_RGB["no_floor"]), "Failing: outside", ""],
+            [_css(KIND_RGB["blocked"]), "View blocked", ""], [_css(KIND_RGB["beyond"]), "Out of reach", ""],
+            [WALK_CSS, "Your walk", "ln"], [TARGET_CSS, "Selected: targets", "tg"],
+            [_css(KIND_RGB["closer"]), "Stand here", "dot"], [_css(KIND_RGB["enter"]), "Enter space", "sq"],
+            [_css(KIND_RGB["explore"]), "Go &amp; look", "hx"], [_css(KIND_RGB["closer"]), "Selected: range", "rg"]]
 
 
 def _png(rgb):
@@ -36,15 +69,35 @@ def _band(z, F, lo=0.3, hi=2.3):
 def floor_image(A, scale=1):
     """RGB top view: floor classes, deficient patches by action kind, in image orientation."""
     F = A["F"]
-    img = np.full(F["reach"].shape + (3,), 255, np.uint8)
-    img[F["unknown"]] = (226, 226, 232)
-    img[F["open"]] = (232, 240, 250)
+    sh = F["reach"].shape
+    img = np.full(sh + (3,), 255, np.uint8)
+    unk = F["unknown"]
+    img[unk] = UNOBS_BG
+    if scale <= 1:
+        ii, jj = np.indices(sh)
+        img[unk & ((ii - jj) % HATCH == 0)] = UNOBS_HATCH
+    img[F["open"]] = (240, 244, 249)
     img[F["nofloor"]] = NOFLOOR_RGB
-    img[F["cut"]] = (255, 214, 190)
-    img[F["reach"]] = (168, 204, 236)
-    img[F["blocked"]] = (50, 50, 55)
+    img[F["cut"]] = CUT_RGB
+    img[F["reach"]] = REACH_RGB
+    img[F["blocked"]] = WALL_RGB
     if not A["summary"]["things_counted"]:
         img[A["thing_cols"]] = THING_RGB          # furniture: not asked for, the floor is taken to go on under it
+    P = A.get("hidden_cells")                     # wall cells with no points: (x, y, z, code), code 2 behind an obstacle, 3 not seen
+    if P is not None and len(P):
+        g = A["B"]["store"].g
+        n = max(1, int(round(g / F["res"])))
+        for code, col in ((2, PRESUMED_RGB), (3, UNOBS_RGB)):
+            q = P[P[:, 3] == code]
+            if not len(q):
+                continue
+            c0 = np.unique(np.floor(q[:, :2] / g).astype(np.int64), axis=0)
+            base = np.round(c0 * g / F["res"]).astype(np.int64) - F["gl"][:2]
+            for a in range(n):
+                for b in range(n):
+                    i, j = base[:, 0] + a, base[:, 1] + b
+                    ok = (i >= 0) & (i < sh[0]) & (j >= 0) & (j < sh[1])
+                    img[i[ok], j[ok]] = col
     Q, idx = A["Q"], A["idx"]
     ij = np.floor(Q["centre"][idx, :2] / F["res"]).astype(int) - F["gl"]
     ok = ((ij >= 0) & (ij < np.array(F["reach"].shape))).all(1) & _band(Q["centre"][idx, 2], F)
@@ -52,7 +105,14 @@ def floor_image(A, scale=1):
         m = ok & (A["kind"] == k)
         img[ij[m, 0], ij[m, 1]] = KIND_RGB[KIND_NAMES[k]]
     img[F["opening"]] = KIND_RGB["explore"]
-    return _up(np.ascontiguousarray(img.transpose(1, 0, 2)[::-1]), scale)
+    out = _up(np.ascontiguousarray(img.transpose(1, 0, 2)[::-1]), scale)
+    if scale > 1:
+        # Apply crisp 1-px diagonal hatch at upscaled resolution on pixels that stayed pure UNOBS_BG
+        # (never overwrites walls, hidden wall markers, or failing patches).
+        is_unk = (out[:, :, 0] == UNOBS_BG[0]) & (out[:, :, 1] == UNOBS_BG[1]) & (out[:, :, 2] == UNOBS_BG[2])
+        ri, ci = np.indices(out.shape[:2])
+        out[is_unk & ((ri + ci) % (3 * scale) == 0)] = UNOBS_HATCH
+    return out
 
 
 def quality_image(A, scale=1):
@@ -69,8 +129,7 @@ def quality_image(A, scale=1):
     img[F["open"]] = (240, 243, 247)
     if not A["summary"]["things_counted"]:
         img[A["thing_cols"]] = (236, 228, 214)
-    for lv, col in ((0.025, (20, 130, 60)), (0.05, (130, 190, 80)), (0.1, (245, 190, 60)),
-                    (0.2, (232, 120, 20)), (0.4, (200, 40, 60))):
+    for lv, col in zip((0.025, 0.05, 0.1, 0.2, 0.4), LEVEL_RGB):
         img[np.isclose(worst, lv)] = col
     return _up(np.ascontiguousarray(img.transpose(1, 0, 2)[::-1]), scale)
 
@@ -88,7 +147,8 @@ def to_json(A, path=None):
     return doc
 
 
-LEVEL_RGB = ((20, 130, 60), (130, 190, 80), (245, 190, 60), (232, 120, 20), (200, 40, 60))
+# cyan-teal meets, golden yellow -> orange -> vermilion-red fails (Okabe-Ito colorblind-safe green-red feel)
+LEVEL_RGB = ((14, 116, 144), (20, 184, 166), (248, 202, 54), (240, 124, 24), (214, 48, 30))
 # fill threshold for 0 (the tool's rule, FILL_OK = 1.0), 1, 2 and 3 empty s cells of the sixteen in a g = 4s patch
 TOLS = (1.0, 0.9, 0.85, 0.8)
 ROWS = (("wall", "Walls", "building", 0), ("floor", "Floor", "building", 1), ("ceiling", "Ceiling", "building", 2),
@@ -195,6 +255,38 @@ def analysis(A):
                 lcol=["rgb(%d,%d,%d)" % c for c in LEVEL_RGB], lrgb=[list(c) for c in LEVEL_RGB], hid=hid)
 
 
+def _traj_svg_path(tr, px, step=10, jump_m=0.8):
+    """Build an SVG path for one trajectory or a list of session trajectories.
+    Splits on NaNs or spatial jumps (> jump_m at native sample rate) before subsampling
+    so separate walks or dropped segments never connect straight through walls."""
+    segs = tr if isinstance(tr, (list, tuple)) else [tr]
+    parts = []
+    for seg in segs:
+        seg = np.asarray(seg, float)
+        if len(seg) == 0:
+            continue
+        valid = np.isfinite(seg[:, :2]).all(1)
+        if not valid.any():
+            continue
+        # Split into continuous chunks at invalid rows or jumps > jump_m
+        breaks = np.zeros(len(seg), bool)
+        breaks[0] = True
+        breaks[1:] = ~valid[1:] | ~valid[:-1] | (np.hypot(np.diff(seg[:, 0]), np.diff(seg[:, 1])) > jump_m)
+        starts = np.flatnonzero(breaks)
+        ends = np.append(starts[1:], len(seg))
+        for a, b in zip(starts, ends):
+            chunk = seg[a:b]
+            chunk = chunk[np.isfinite(chunk[:, :2]).all(1)]
+            if len(chunk) == 0:
+                continue
+            sub = chunk[::step]
+            if len(chunk) > 1 and (len(chunk) - 1) % step != 0:
+                sub = np.vstack([sub, chunk[-1:]])
+            pts = [px(p) for p in sub]
+            parts.append("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts))
+    return " ".join(parts)
+
+
 def to_html(A, path, title=None):
     F = A["F"]; s = A["summary"]
     scale = 2                                   # page units per grid cell (0.1 m)
@@ -203,8 +295,8 @@ def to_html(A, path, title=None):
 
     def px(xy):
         return ((xy[0] - x0) / F["res"] * scale, H - (xy[1] - y0) / F["res"] * scale)
-    tr = A["B"]["traj"][::10]
-    path_d = "M" + " L".join(f"{px(p)[0]:.0f},{px(p)[1]:.0f}" for p in tr)
+    tr_src = A["B"].get("trajs") or A["B"]["traj"]
+    path_d = _traj_svg_path(tr_src, px, step=10)
 
     def w(xy):
         return [round(float(xy[0]), 2), round(float(xy[1]), 2)]
@@ -231,11 +323,14 @@ def to_html(A, path, title=None):
                           w=w(o["xy"]), tw=None))
     # fr: page unit -> scan coordinates, for places the operator adds on the map
     data = dict(items=items, W=W, H=H, s=s, text=dict(KIND_TEXT, added="Added by you: the list missed this"),
-                col=dict({k: "rgb(%d,%d,%d)" % v for k, v in KIND_RGB.items()}, added="rgb(11,114,133)"),
+                col=dict({k: "rgb(%d,%d,%d)" % v for k, v in KIND_RGB.items()}, added="rgb(71,85,105)"),
+                leg=plan_legend(), metcol=_css(MET_RGB), walkcol=WALK_CSS, tgcol=TARGET_CSS,
+                hidcol=dict(things=list(THING_RGB), under=[120, 100, 75], behind=list(PRESUMED_RGB),
+                            unseen=list(UNOBS_RGB), open=[13, 148, 136]),
                 fr=dict(x0=float(x0), y0=float(y0), m=float(F["res"]) / scale),
                 cpx=cpx, rpx=s["range_m"] / F["res"] * scale, upm=scale / F["res"], qa=analysis(A))
     html = _PAGE.replace("__TITLE__", title or f"Scan check: {s['scan']}") \
-        .replace("__FLOOR__", _png(floor_image(A))).replace("__BASE__", _png(base_image(A))) \
+        .replace("__FLOOR__", _png(floor_image(A, scale=2))).replace("__BASE__", _png(base_image(A))) \
         .replace("__PATH__", path_d).replace("__DATA__", json.dumps(data))
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -246,33 +341,39 @@ _PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#667085;--line:#e3e6ec;--acc:#1f6feb}
-@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--ink:#eceff4;--mute:#98a2b3;--line:#2a2f3a;--acc:#6ea8ff}}
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#5b6578;--line:#e2e6ee;--acc:#1d4ed8;--acc-bg:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1117;--card:#161b24;--ink:#eef2f7;--mute:#9fb0c7;--line:#273041;--acc:#60a5fa;--acc-bg:#2563eb}}
 *{box-sizing:border-box;min-width:0}html,body{max-width:100vw;overflow-x:clip}
+.panel{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px;padding:12px 16px 10px}
-header .ttl{flex:1 1 320px}h1{font-size:17px;margin:0 0 2px}.sub{color:var(--mute);font-size:13px}
-.tabs{display:flex;gap:6px;flex:1 1 300px;max-width:420px}
-.tabs button{flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
-.tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
-.mapwrap{position:relative;margin:0 16px;height:62vh;min-height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f7f8fa;touch-action:none;cursor:grab;outline:none;user-select:none;-webkit-user-select:none}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:11px 16px 10px}
+header .ttl{flex:1 1 320px}h1{font-size:17px;margin:0 0 2px;letter-spacing:-.01em}.sub{color:var(--mute);font-size:12.5px}
+.tabs{display:flex;gap:6px;flex:0 1 340px;min-width:240px}
+.tabs button{flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px/1.2 inherit;cursor:pointer;transition:border-color .15s,background .15s}
+.tabs button:hover{border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
+.tabs button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card));color:var(--acc);font-weight:600}
+.mapwrap{position:relative;margin:0 16px;height:62vh;min-height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f8fafc;touch-action:none;cursor:grab;outline:none;user-select:none;-webkit-user-select:none}
 .mapwrap:focus-visible{box-shadow:0 0 0 2px var(--acc)}.mapwrap.drag{cursor:grabbing}.mapwrap.adding{cursor:crosshair}
 #svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:5}
-.ctl button{width:42px;height:42px;border-radius:10px;border:1px solid #d0d5dd;background:rgba(255,255,255,.94);color:#1d2433;font:600 19px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.16);cursor:pointer;padding:0}
-.ctl button:hover{background:#f2f4f7}
-.mapleg{position:absolute;left:10px;top:10px;z-index:5;max-width:290px;background:rgba(255,255,255,.93);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #d0d5dd;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12);color:#1d2433;font-size:11.5px;line-height:1.35;overflow:hidden}
-.mapleg .mlhd{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:none;color:#1d2433;font:600 11px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;padding:9px 11px;cursor:pointer}
-.mapleg .mlhd:hover{background:rgba(0,0,0,.04)}
-.mapleg .mlbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;padding:0 10px 8px;border-top:1px solid rgba(0,0,0,.07);padding-top:6px}
+.ctl button{width:40px;height:40px;border-radius:10px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#161c2a;font:600 18px/1 system-ui,sans-serif;box-shadow:0 2px 6px rgba(15,23,42,.14);cursor:pointer;padding:0}
+.ctl button:hover{background:#f1f5f9}
+.mapleg{position:absolute;left:10px;top:10px;z-index:5;max-width:286px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 3px 12px rgba(15,23,42,.13);color:#161c2a;font-size:11px;line-height:1.25;overflow:hidden}
+.mapleg .mlhd{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:none;color:#161c2a;font:700 10.5px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:7px 10px;cursor:pointer}
+.mapleg .mlhd:hover{background:rgba(15,23,42,.04)}
+.mapleg .mlbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;padding:6px 10px 8px;border-top:1px solid rgba(15,23,42,.08)}
 .mapleg.col .mlbody{display:none}
-.mapleg span{display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mapleg i{flex:none;display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid rgba(0,0,0,.22)}
-.mapleg .dot{border-radius:50%;border-color:rgba(0,0,0,.18)}.mapleg .ln{height:3px;width:13px;border-radius:2px;border:0}
-.mapleg.qmode .mlbody{grid-template-columns:auto;gap:4px}
-.scale{position:absolute;left:10px;bottom:10px;font-size:11px;color:#1d2433;background:rgba(255,255,255,.9);padding:2px 6px 3px;border-radius:4px;pointer-events:none;z-index:4}
-.scale i{display:block;height:5px;border:1.5px solid #1d2433;border-top:0;margin-top:1px}
-.hint{position:absolute;right:10px;bottom:10px;font-size:11px;color:#475467;background:rgba(255,255,255,.9);padding:3px 7px;border-radius:4px;pointer-events:none;z-index:4}
+.mapleg .mlsep{grid-column:1/-1;height:1px;background:rgba(15,23,42,.09);margin:2px 0}
+.mapleg span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.mapleg i{flex:none;display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid rgba(15,23,42,.22)}
+.mapleg .dot{border-radius:50%;border-color:rgba(15,23,42,.2)}.mapleg .sq{border-radius:3px;border-color:rgba(15,23,42,.2)}
+.mapleg .hx{border:0;width:11px;height:11px;clip-path:polygon(50% 0%,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%)}
+.mapleg .ln{height:4px;width:14px;border-radius:2px;border:0;box-shadow:0 0 0 1.5px #fff,0 0 0 2.3px rgba(15,23,42,.2)}
+.mapleg .tg{border-color:#713f12}.mapleg .rg{background:none!important;border:1.8px dashed #e67310;border-radius:50%}
+.mapleg.qmode{max-width:268px}
+.scale{position:absolute;left:10px;bottom:10px;font:600 12px/1.2 system-ui,sans-serif;color:#161c2a;background:rgba(255,255,255,.94);padding:4px 9px 5px;border-radius:6px;border:1px solid #cbd5e1;box-shadow:0 1px 4px rgba(15,23,42,.1);pointer-events:none;z-index:4}
+.scale i{display:block;height:6px;border:2px solid #161c2a;border-top:0;margin-top:2px}
+.hint{position:absolute;right:10px;bottom:10px;font-size:11px;color:#475569;background:rgba(255,255,255,.92);border:1px solid #e2e8f0;padding:3px 8px;border-radius:5px;pointer-events:none;z-index:4}
 .hint .tch{display:none}
 @media (pointer:coarse),(max-width:899px){.hint .dsk{display:none}.hint .tch{display:inline}}
 .panel{padding:4px 0 0}
@@ -297,21 +398,22 @@ h2{font-size:12.5px;margin:10px 16px 6px;color:var(--mute);font-weight:600;text-
 .act:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
 .act.sel{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 30%,transparent)}
 .num{width:34px;height:34px;border-radius:17px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.num.sq{border-radius:8px}.num.hx{border-radius:0;clip-path:polygon(50% 0%,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%)}
 .whatrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}
 .what{font-weight:600}.walkb{font-size:12.5px;color:var(--mute);font-weight:500;white-space:nowrap}
 .act small{color:var(--mute);display:block}.gain{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:right}
 .gain small{font-weight:400;text-align:right}
-.meta{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;color:var(--mute);margin-top:2px}.meta span{white-space:nowrap}.meta .q{opacity:.78}
+.meta{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:12px;color:var(--mute);margin-top:2px}.meta .q{opacity:.9}
 .why{grid-column:1/-1;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}.why b{color:var(--ink)}
 .done{opacity:.55}.done .what{text-decoration:line-through}
 .chips{grid-column:1/-1;display:grid;gap:7px;padding-top:4px}
 .chipgrp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .clbl{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);min-width:44px}
 .chips button{min-height:36px;padding:6px 11px;border-radius:18px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
-.chips button.on,.tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.chips button.ok{border-color:color-mix(in srgb,#1b7a3a 55%,var(--line));color:#1b7a3a;font-weight:600}
-@media (prefers-color-scheme:dark){.chips button.ok{color:#52d17c;border-color:color-mix(in srgb,#52d17c 45%,var(--line))}}
-.chips button.ok.on{background:#1b7a3a;border-color:#1b7a3a;color:#fff}
+.chips button.on,.tools button.on{background:var(--acc-bg);border-color:var(--acc-bg);color:#fff}
+.chips button.ok{border-color:color-mix(in srgb,#009473 55%,var(--line));color:#008265;font-weight:600}
+@media (prefers-color-scheme:dark){.chips button.ok{color:#34d399;border-color:color-mix(in srgb,#34d399 45%,var(--line))}}
+.chips button.ok.on{background:#008265;border-color:#008265;color:#fff}
 .act small.tag{color:var(--acc);font-weight:600}
 .toolfoot{position:sticky;bottom:0;z-index:12;background:var(--bg);border-top:1px solid var(--line);padding:8px 16px 10px}
 .tools{display:flex;gap:8px}.tools button{flex:1;min-height:40px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
@@ -326,24 +428,24 @@ h2{font-size:12.5px;margin:10px 16px 6px;color:var(--mute);font-weight:600;text-
 .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.big b{font-size:30px;font-variant-numeric:tabular-nums}
 .mut{color:var(--mute);font-size:13px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
-.seg button{min-height:36px;border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}
-.seg button:last-child{border-right:0}.seg button.on{background:var(--acc);color:#fff}
+.seg button{min-height:36px;border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 13px;font:500 13px/1.2 inherit;cursor:pointer}
+.seg button:last-child{border-right:0}.seg button.on{background:var(--acc-bg);color:#fff;font-weight:600}
 .tolrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px}
 .tolx{display:flex;gap:10px;align-items:center;margin-top:8px}
 .cells{display:grid;grid-template-columns:repeat(4,9px);gap:2px;flex:none}
 .cells i{width:9px;height:9px;border-radius:2px;background:var(--mute)}.cells i.e{background:none;box-shadow:inset 0 0 0 1.5px var(--acc)}
-.cr{display:grid;grid-template-columns:38px 1fr 58px 46px 38px;gap:3px 8px;align-items:center;padding:7px 0 6px;border-top:1px solid var(--line)}
-.cr.hd{border-top:0;font-size:11px;color:var(--mute);padding:0 0 2px}
+.cr{display:grid;grid-template-columns:38px 1fr 56px 50px 42px;gap:3px 8px;align-items:center;padding:7px 0 6px;border-top:1px solid var(--line)}
+.cr.hd{border-top:0;font-size:11px;color:var(--mute);padding:0 0 3px}.cr.hd span:last-child{text-align:center}
 .cr .n{font-size:14px}.cr .v{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
 .cr .lv{grid-column:2/5;display:flex;height:7px;border-radius:4px;overflow:hidden;background:var(--line)}
-.cr.off .n,.cr.off .v{color:var(--mute)}.cr.off .lv{opacity:.45}
+.cr.off .n,.cr.off .v{color:var(--mute)}.cr.off .lv{opacity:.45}.cr.zero{opacity:.48}
 .cr.tot{border-top:2px solid var(--line)}.cr.tot .n,.cr.tot .v{font-weight:700}
 .grp{font-size:11px;color:var(--mute);padding:8px 0 3px;text-transform:uppercase;letter-spacing:.04em;border-top:1px solid var(--line)}
-.sw{position:relative;display:inline-block;width:34px;height:20px;flex:none}
+.sw{position:relative;display:inline-block;width:34px;height:20px;flex:none;justify-self:center}
 .sw input{opacity:0;width:0;height:0;position:absolute}
-.sw span{position:absolute;inset:0;background:#c3c8d2;border-radius:10px;transition:.15s;cursor:pointer}
+.sw span{position:absolute;inset:0;background:#6b7688;border-radius:10px;transition:.15s;cursor:pointer}
 .sw span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
-.sw input:checked+span{background:var(--acc)}.sw input:checked+span:before{transform:translateX(14px)}
+.sw input:checked+span{background:var(--acc-bg)}.sw input:checked+span:before{transform:translateX(14px)}
 .sw input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
 .hr{display:grid;grid-template-columns:12px 1fr auto 38px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
 .hr:first-of-type{border-top:0}.hr i{width:12px;height:12px;border-radius:3px;display:block}.hr .v{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mute)}
@@ -369,7 +471,8 @@ details{margin:10px 16px 20px;font-size:13px;color:var(--mute)}summary{cursor:po
 <svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
 <image id="img0" href="data:image/png;base64,__FLOOR__"/>
 <g id="qg" style="display:none"><image id="imgb" href="data:image/png;base64,__BASE__"/><image id="imgq"/></g>
-<path id="walk" d="__PATH__" fill="none" stroke="#1b7a3a" stroke-width="2" opacity=".75" vector-effect="non-scaling-stroke"/>
+<path id="walkc" d="__PATH__" fill="none" stroke="#fff" stroke-width="6.4" opacity=".95" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+<path id="walk" d="__PATH__" fill="none" stroke="#111827" stroke-width="3.2" opacity=".96" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
 <g id="hl" style="pointer-events:none"></g><g id="leaders" style="pointer-events:none"></g><g id="marks"></g></svg>
 <div class="mapleg" id="mapleg"><button type="button" class="mlhd" id="mltog" aria-expanded="true"><span>Legend</span><span id="mlarr">▾</span></button><div class="mlbody" id="mlbody"></div></div>
 <div class="ctl"><button id="zi" title="Zoom in (+)" aria-label="Zoom in">+</button><button id="zo" title="Zoom out (−)" aria-label="Zoom out">−</button><button id="zf" title="Whole map (0)" aria-label="Whole map">⤢</button></div>
@@ -398,10 +501,11 @@ const hReach=a=>{if(!a||!a.z) return s.range_m; const sh=a.floor+s.sensor_height
  const dz=Math.max(Math.abs(a.z[0]-sh),Math.abs(a.z[1]-sh)); return Math.sqrt(Math.max(0,s.range_m*s.range_m-dz*dz));};
 for(const i of ['img0','imgb','imgq']){const e=$(i);e.setAttribute('width',D.W);e.setAttribute('height',D.H);e.setAttribute('preserveAspectRatio','none');e.style.imageRendering='pixelated';}
 const ms=(s.sensor&&s.sensor.min_space)||{r_min_m:s.r_min_m||0.5,min_one_wall_width_m:0.75,min_both_walls_width_m:1.0};
-const tolLbl=QA.tool_tol===0?'0 gaps allowed':`${QA.tool_tol} empty cell${QA.tool_tol>1?'s':''} allowed`;
-$('sub').textContent=`Required spacing ${+(s.s_req_m*100).toFixed(1)} cm (${tolLbl}) · range ${ms.r_min_m}–${s.range_m} m · min space ${ms.min_one_wall_width_m}–${ms.min_both_walls_width_m} m`+
- (s.outside_m2>0?` · ${Math.round(s.outside_m2)} m² building surface outside the windows excluded`:'')+
- (s.things_counted?' · furniture counted':` · ${Math.round(s.things_m2)} m² furniture/clutter excluded`);
+const tolLbl=QA.tool_tol===0?'0 gaps':`${QA.tool_tol} empty cell${QA.tool_tol>1?'s':''} allowed`;
+const exParts=[]; if(s.outside_m2>0) exParts.push(`${Math.round(s.outside_m2)} m² outside`);
+if(!s.things_counted) exParts.push(`${Math.round(s.things_m2)} m² furniture`);
+$('sub').textContent=`${+(s.s_req_m*100).toFixed(1)} cm spacing (${tolLbl}) · range ${ms.r_min_m}–${s.range_m} m · min width ${ms.min_one_wall_width_m}–${ms.min_both_walls_width_m} m`+
+ (s.things_counted?(exParts.length?` · ${exParts.join(' & ')} excluded`:'')+' · furniture counted':(exParts.length?` · ${exParts.join(' & ')} excluded`:''));
 
 // ---------- map: pan and zoom like a web map ----------
 let vb={x:0,y:0,w:D.W,h:D.H}, anim=0, last=null;
@@ -500,28 +604,22 @@ if(window.ResizeObserver) new ResizeObserver(reflow).observe(wrap); else window.
 
 // ---------- tab 1: where to go ----------
 const k=s.deficit_by_kind;
-const parts=[['met',s.met_m2,'#2e9e5b','meets requirement'],['closer',k.closer,D.col.closer,'stand closer'],['enter',k.enter,D.col.enter,'enter a space'],
+const parts=[['met',s.met_m2,D.metcol,'meets requirement'],['closer',k.closer,D.col.closer,'stand closer'],['enter',k.enter,D.col.enter,'enter a space'],
  ['explore',k.explore,D.col.explore,'not seen yet'],['blocked',k.blocked,D.col.blocked,'view blocked'],['beyond',k.beyond,D.col.beyond,'out of reach'],
  ...(k.again?[['again',k.again,'#d9c88e','seen before, no spot '+Math.round(100*(1-s.closer_frac))+'% closer']]:[]),
  ['limit',k.limit,'#b9a26a','seen from within '+(s.range_m/2).toFixed(1)+' m, still gappy']];
 $('bar').innerHTML=parts.map(p=>`<div style="flex:${p[1]};background:${p[2]}"></div>`).join('');
 $('bkdsum').innerHTML=`<span>${fmt(s.met_m2)} m² met · ${fmt(s.deficit_m2)} m² failing</span><b>Breakdown ▾</b>`;
 $('legend').innerHTML=parts.map(p=>`<span><i style="background:${p[2]}"></i>${p[3]} ${fmt(p[1])} m²</span>`).join('');
-const LEG_PLAN=
- `<span><i style="background:#a8ccec"></i>Walkable floor</span>`+
- `<span><i style="background:#ffd6be"></i>Unvisited floor</span>`+
- `<span><i style="background:#d6e8ec"></i>Window / no floor</span>`+
- `<span><i style="background:#deceb2"></i>Furniture</span>`+
- `<span><i style="background:#323237"></i>Walls / obstacles</span>`+
- `<span><i style="background:#e2e2e8"></i>Unobserved</span>`+
- `<span><i style="background:${D.col.blocked}"></i>View blocked</span>`+
- `<span><i style="background:${D.col.beyond}"></i>Out of reach</span>`+
- `<span><i class="ln" style="background:#1b7a3a"></i>Your walk</span>`+
- `<span><i class="dot" style="background:${D.col.closer}"></i>Stand here</span>`+
- `<span><i class="dot" style="background:${D.col.enter}"></i>Enter space</span>`+
- `<span><i class="dot" style="background:${D.col.explore}"></i>Go &amp; look</span>`;
-const LEG_QUAL=QA.lab.map((l,i)=>`<span><i style="background:${QA.lcol[i]}"></i>${l}</span>`).join('');
-let legOpen=window.innerWidth>=768;
+const LEG_PLAN=D.leg.map(([bg,lbl,c])=>(c==='ln'?'<div class="mlsep"></div>':'')+`<span><i class="${c}" style="background:${bg}"></i>${lbl}</span>`).join('');
+const LEG_QUAL=QA.lab.map((l,i)=>`<span><i style="background:${QA.lcol[i]}"></i>${l}</span>`).join('')+
+ `<div class="mlsep"></div>`+
+ `<span><i style="background:rgb(${D.hidcol.unseen.join(',')})"></i>Unobserved wall</span>`+
+ `<span><i style="background:rgb(${D.hidcol.behind.join(',')})"></i>Presumed wall</span>`+
+ `<span><i style="background:rgb(${D.hidcol.things.join(',')})"></i>Furniture</span>`+
+ `<span><i style="background:rgb(228,239,243)"></i>Window / no floor</span>`+
+ `<span><i class="ln" style="background:${D.walkcol}"></i>Your walk</span>`;
+let legOpen=window.innerWidth>=900, legPinned=false;
 function renderLeg(){
  $('mapleg').classList.toggle('col',!legOpen);
  $('mapleg').classList.toggle('qmode',tab===1);
@@ -529,7 +627,8 @@ function renderLeg(){
  $('mlarr').textContent=legOpen?'▾':'▸';
  $('mlbody').innerHTML=tab===1?LEG_QUAL:LEG_PLAN;
 }
-$('mltog').onclick=e=>{e.stopPropagation(); legOpen=!legOpen; renderLeg();};
+$('mltog').onclick=e=>{e.stopPropagation(); legOpen=!legOpen; legPinned=true; renderLeg();};
+window.addEventListener('resize',()=>{if(!legPinned){const want=window.innerWidth>=900; if(want!==legOpen){legOpen=want; renderLeg();}}});
 const recs=s.recommendations||[];
 if(recs.length) $('recs').innerHTML=`<summary>General scanning recommendations (${recs.length})</summary><ul>`+recs.map(r=>`<li>${r}</li>`).join('')+`</ul>`;
 else $('recs').style.display='none';
@@ -586,29 +685,41 @@ function draw(){
  const t1Sub=exclArea>0||doneGain>0
   ?`of ${fmt(effTot)} m² in-scope`+(exclArea>0?` (${fmt(exclArea)} m² excluded)`:'')+(doneGain>0?` (incl. +${fmt(doneGain)} m² expected from places marked rescanned; reassess to measure)`:'')
   :`of ${fmt(s.surface_m2)} m² ${s.things_counted?'surface':'building surface'} meets it`;
- const openNote=nOpenings>0?` (${nPrioStops} stops + ${nOpenings} openings)`:'';
+ const openNote=nOpenings>0?` · ${nPrioStops} stops, ${nOpenings} openings`:'';
  $('tiles').innerHTML=
   `<div class="tile"><b>${curPct.toFixed(1)}%</b><span>${t1Sub}</span></div>`+
   `<div class="tile"><b>+${visPct.toFixed(1)}%</b><span>→ ${projPct.toFixed(1)}% (+${fmt(visGain)} m² expected)</span></div>`+
-  `<div class="tile"><b id="ntogo">${actScope.length}</b><span>${showMinor?'total places':`priority${openNote}`+(nMinor?` · ${nMinor} minor hidden`:'')}</span></div>`;
+  `<div class="tile"><b id="ntogo">${actScope.length}</b><span>${showMinor?'total places':`priority${nOpenings>0?` (${nPrioStops} stops, ${nOpenings} openings)`:''}`+(nMinor?` · ${nMinor} minor hidden`:'')}</span></div>`;
  $('tminor').style.display=nMinor?'':'none';
  $('tminor').textContent=showMinor?`Hide minor touch-ups (${nMinor})`:`Show minor touch-ups (${nMinor})`;
- $('listhd').textContent=showMinor?`All places to go (${nPrioOpen} priority${openNote}, ${nMinor} minor)`:`Priority places to go (${nPrioOpen}${openNote})`;
+ $('listhd').textContent=showMinor?`All places to go · ${nPrioOpen} priority, ${nMinor} minor`:`Priority places to go${openNote||` (${nPrioOpen})`}`;
  for(const b of $('sortbar').children) b.className=b.dataset.sort===sortMode?'on':'';
  const cs=all().find(i=>i.id===sel);
  if(cs&&cs.pts){let d=''; const q=D.cpx; for(let i=0;i<cs.pts.length;i+=2) d+=`M${cs.pts[i]} ${cs.pts[i+1]}h${q}v${q}h${-q}z`;
   const rh=hReach(cs), rhpx=D.rpx*rh/s.range_m;
-  hl.innerHTML=`<circle cx="${cs.x}" cy="${cs.y}" r="${D.rpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="2" stroke-dasharray="7 6" vector-effect="non-scaling-stroke" opacity=".85"><title>${s.range_m} m range (3D), for surfaces at sensor height</title></circle>`+
-   (rh<0.95*s.range_m?`<circle cx="${cs.x}" cy="${cs.y}" r="${rhpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="1.5" stroke-dasharray="2 4" vector-effect="non-scaling-stroke" opacity=".85"><title>${rh.toFixed(1)} m horizontal reach for this place's highest/lowest targets</title></circle>`:'')+
-   `<path d="${d}" fill="#ffe600" stroke="#5b4300" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;}
+  hl.innerHTML=`<circle cx="${cs.x}" cy="${cs.y}" r="${D.rpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="2.2" stroke-dasharray="7 5" vector-effect="non-scaling-stroke" opacity=".9"><title>${s.range_m} m range (3D), for surfaces at sensor height</title></circle>`+
+   (rh<0.95*s.range_m?`<circle cx="${cs.x}" cy="${cs.y}" r="${rhpx}" fill="none" stroke="${D.col[cs.kind]}" stroke-width="1.6" stroke-dasharray="2 4" vector-effect="non-scaling-stroke" opacity=".88"><title>${rh.toFixed(1)} m horizontal reach for this place's highest/lowest targets</title></circle>`:'')+
+   `<path d="${d}" fill="${D.tgcol}" fill-opacity=".88" stroke="#713f12" stroke-width=".85" vector-effect="non-scaling-stroke"/>`;}
  for(const a of vis) if(a.tx!=null&&sel!==a.id){const l=document.createElementNS(NS,'line');
   for(const [n,v] of [['x1',a.x],['y1',a.y],['x2',a.tx],['y2',a.ty],['stroke',D.col[a.kind]],['stroke-width',isMinor(a)?1.5:2.5],['stroke-dasharray','6 5'],['vector-effect','non-scaling-stroke'],['opacity',off(a)?.25:isMinor(a)?.5:.9]]) l.setAttribute(n,v);
   l.style.pointerEvents='none'; marks.appendChild(l);}
+ const hexPts=r=>{const a=[]; for(let i=0;i<6;i++){const th=-Math.PI/2+i*Math.PI/3; a.push(`${(r*Math.cos(th)).toFixed(1)},${(r*Math.sin(th)).toFixed(1)}`);} return a.join(' ');};
+ const mkShape=(kind,r,fill,sw,op)=>{
+  if(kind==='enter'){const d=r*1.86; return `<rect x="${(-d/2).toFixed(1)}" y="${(-d/2).toFixed(1)}" width="${d.toFixed(1)}" height="${d.toFixed(1)}" rx="5" fill="${fill}" stroke="#fff" stroke-width="${sw}" opacity="${op}"/>`;}
+  if(kind==='explore') return `<polygon points="${hexPts(r*1.12)}" fill="${fill}" stroke="#fff" stroke-width="${sw}" stroke-linejoin="round" opacity="${op}"/>`;
+  return `<circle r="${r}" fill="${fill}" stroke="#fff" stroke-width="${sw}" opacity="${op}"/>`;
+ };
+ const mkHalo=(kind,r)=>{
+  if(kind==='enter'){const d=(r+4)*1.86; return `<rect x="${(-d/2).toFixed(1)}" y="${(-d/2).toFixed(1)}" width="${d.toFixed(1)}" height="${d.toFixed(1)}" rx="7" fill="none" stroke="#0f172a" stroke-width="2.6" opacity=".88"/>`;}
+  if(kind==='explore') return `<polygon points="${hexPts((r+4)*1.12)}" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linejoin="round" opacity=".88"/>`;
+  return `<circle r="${r+4}" fill="none" stroke="#0f172a" stroke-width="2.6" opacity=".88"/>`;
+ };
  const order=vis.slice().reverse().sort((a,b)=>(a.id===sel)-(b.id===sel));
  for(const a of order){
-  const c=D.col[a.kind], g=document.createElementNS(NS,'g'), r=sel===a.id?17:(isMinor(a)?10:13);
-  g.dataset.x=a.x; g.dataset.y=a.y; g.dataset.r=r; g.dataset.col=c; g.dataset.sel=sel===a.id?'1':'0'; g.style.cursor='pointer';
-  g.innerHTML=`<circle r="${r}" fill="${c}" stroke="#fff" stroke-width="${isMinor(a)?1.8:2.5}" opacity="${off(a)?.35:isMinor(a)?.75:1}"/>`+
+  const c=D.col[a.kind], g=document.createElementNS(NS,'g'), isS=sel===a.id, r=isS?16.5:(isMinor(a)?10:13);
+  g.dataset.x=a.x; g.dataset.y=a.y; g.dataset.r=r; g.dataset.col=c; g.dataset.sel=isS?'1':'0'; g.style.cursor='pointer';
+  const op=off(a)?.35:isMinor(a)?.75:1, sw=isS?3.2:(isMinor(a)?1.8:2.4);
+  g.innerHTML=(isS?mkHalo(a.kind,r):'')+mkShape(a.kind,r,c,sw,op)+
    `<text y="4" text-anchor="middle" font-size="${isMinor(a)?9:(String(a.id).length>2?10:12)}" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">${a.id}</text>`;
   const t=document.createElementNS(NS,'title'); t.textContent=`${a.id}: ${a.opening?'Opening not walked into':D.text[a.kind]}${a.gain!=null?', +'+fmt(a.gain)+' m² (+'+a.gain_pct.toFixed(2)+'%)':''}`; g.appendChild(t);
   g.addEventListener('click',e=>{e.stopPropagation(); pick(a.id,true);}); marks.appendChild(g);}
@@ -622,8 +733,9 @@ function draw(){
   if(a.clr!=null) quiet.push(`${a.clr.toFixed(2)} m clr`);
   if(a.roi!=null) quiet.push(`ROI ${a.roi.toFixed(2)}`);
   const walkHtml=a.walk!=null?`<span class="walkb">· ${a.walk} m walk</span>`:'';
-  el.innerHTML=`<div class="num" style="background:${c}">${a.id}</div><div><div class="whatrow"><span class="what">${what}</span>${walkHtml}</div>`+
-   `<div class="meta">${more.map(x=>`<span>${x}</span>`).join('')}${quiet.map(x=>`<span class="q">${x}</span>`).join('')}</div>`+
+  const numCls=a.kind==='enter'?'num sq':(a.kind==='explore'?'num hx':'num');
+  el.innerHTML=`<div class="${numCls}" style="background:${c}">${a.id}</div><div><div class="whatrow"><span class="what">${what}</span>${walkHtml}</div>`+
+   `<div class="meta">${more.map(x=>`<span>${x}</span>`).join('')}${quiet.length?`<span class="q">${quiet.join(' · ')}</span>`:''}</div>`+
    (L.length?`<small class="tag">${L.map(k=>LABN[k]).join(' · ')}</small>`:'')+`</div>`+
    `<div class="gain">${a.gain!=null?'+'+fmt(a.gain)+' m²<small>+'+a.gain_pct.toFixed(2)+'%</small>':''}</div>`;
   el.onclick=()=>pick(a.id,false);
@@ -680,20 +792,21 @@ $('foot').textContent=`A ${gCm} cm patch meets ${sCm} cm when `+
  `Expected gain counts ${Math.round(100*s.p_fix.flat)}% of the failing flat area a place sees within range for the first time, or from at least ${Math.round(100*(1-s.closer_frac))}% closer than before (${Math.round(100*s.p_fix.edge)}% for edges; rates measured on one building). `+
  (s.second_look?`A second look from the same distance counts for ${Math.round(100*s.same_frac)}% of that. `:
   `A second look from the same distance is not counted${s.deficit_by_kind.again>0?`: ${fmt(s.deficit_by_kind.again)} m² seen before with no closer spot is left off the list`:''}. `)+
- (s.things_counted?'':`Building only: walls, floor, ceiling and edges; furniture and clutter (sand-coloured) are excluded. `)+
+ (s.things_counted?'':`Building only: walls, floor, ceiling and edges; furniture and clutter (brown) are excluded. `)+
  (s.closer_not_listed_m2>0?`${fmt(s.closer_not_listed_m2)} m² more lies in scattered bits too small to list. `:'')+
  `Tap a place to inspect its target patches or dismiss it with a label. Sensor ${s.sensor_height_m} m above floor; ${s.floor.reachable_m2} m² reachable (${s.floor.standable_m2||s.floor.reachable_m2} m² C-space), ${s.floor.cut_off_m2} m² cut off.`+
  ((s.warnings&&s.warnings.length)?` Note: ${s.warnings.join(' ')}`:'');
 
 // ---------- tab 2: surface quality ----------
-const DEF={tol:QA.tool_tol,count:{},show:{},ov:{things:true,under:false,behind:false,unseen:false,open:false},walk:true};
+const DEF={tol:QA.tool_tol,count:{},show:{},ov:{things:true,under:false,behind:true,unseen:true,open:false},walk:true};
 for(const r of QA.rows){DEF.count[r.key]=r.group==='building'||(r.group==='things'&&!!s.things_counted); DEF.show[r.key]=['wall','floor','other_flat','edge'].includes(r.key);}
-const VK='view-v2-'+s.scan; let V=JSON.parse(JSON.stringify(DEF)), tab=0;
+const VK='view-v3-'+s.scan; let V=JSON.parse(JSON.stringify(DEF)), tab=0;
 try{const o=JSON.parse(localStorage.getItem(VK)||'null'); if(o&&o.count&&o.show&&o.ov){V=Object.assign(V,o); if(o.tab) tab=o.tab;}}catch(e){}
 const keepV=()=>{try{localStorage.setItem(VK,JSON.stringify(Object.assign({},V,{tab})))}catch(e){}};
-const HID=[['things','rgb(222,206,178)','Obstacles (furniture, plants, clutter): floor footprint'],['under','rgb(176,136,80)','Presumed floor under obstacles (no floor seen)'],
- ['behind','rgb(192,38,211)','Presumed wall behind obstacles (no points; may be wall, window or recess)'],['unseen','rgb(37,99,235)','Wall not seen (no obstacle in front)'],
- ['open','rgb(13,148,136)','Openings in walls: doors, windows, glass']];
+const HC=D.hidcol, rgb=c=>`rgb(${c.join(',')})`;
+const HID=[['things',rgb(HC.things),'Obstacles (furniture, plants, clutter): floor footprint'],['under',rgb(HC.under),'Presumed floor under obstacles (no floor seen)'],
+ ['behind',rgb(HC.behind),'Presumed wall behind obstacles (no points; may be wall, window or recess)'],['unseen',rgb(HC.unseen),'Wall not observed (no obstacle in front)'],
+ ['open',rgb(HC.open),'Openings in walls: doors, windows, glass']];
 const GRP={building:'Building',things:'Furniture and clutter',outside:'Outside'};
 function buildQ(){
  const lvl=QA.lab.map((l,i)=>`<span><i style="background:${QA.lcol[i]}"></i>${l}</span>`).join('');
@@ -704,7 +817,7 @@ function buildQ(){
    `<label class="sw" title="Show it on the map"><input type="checkbox" data-s="${r.key}"><span></span></label><div class="lv" id="b-${r.key}"></div></div>`;}
  const hid=HID.map(h=>`<div class="hr"><i style="background:${h[1]}"></i><span>${h[2]}</span><span class="v">${fmt(QA.hid[h[0]])} m²</span>`+
   `<label class="sw" title="Show it on the map"><input type="checkbox" data-o="${h[0]}"><span></span></label></div>`).join('')+
-  `<div class="hr"><i style="background:#1d2433;opacity:.7"></i><span>Your walk</span><span class="v"></span><label class="sw"><input type="checkbox" data-w="1"><span></span></label></div>`;
+  `<div class="hr"><i style="background:${D.walkcol};box-shadow:0 0 0 1.5px rgba(255,255,255,.72)"></i><span>Your walk</span><span class="v"></span><label class="sw"><input type="checkbox" data-w="1"><span></span></label></div>`;
  const kd=s.deficit_by_kind;
  $('pQ').innerHTML=
  `<div class="box"><div class="big"><b id="qpct"></b><span class="mut" id="qof"></span></div><div class="mut" id="qtool"></div>`+
@@ -739,7 +852,7 @@ function statsQ(){
  for(const r of QA.rows){const lv=r.lv[t], met=lv.slice(0,ks+1).reduce((a,b)=>a+b,0);
   $('m-'+r.key).textContent=fmt(r.m2); $('p-'+r.key).textContent=r.m2>0?Math.round(100*met/r.m2)+'%':'–';
   $('b-'+r.key).innerHTML=lv.map((v,i)=>`<div style="flex:${v};background:${QA.lcol[i]}" title="${QA.lab[i]}: ${fmt(v)} m²"></div>`).join('');
-  $('r-'+r.key).classList.toggle('off',!V.count[r.key]); if(V.count[r.key]){A+=r.m2; M+=met;}}
+  $('r-'+r.key).classList.toggle('off',!V.count[r.key]); $('r-'+r.key).classList.toggle('zero',r.m2===0); if(V.count[r.key]){A+=r.m2; M+=met;}}
  $('m-tot').textContent=fmt(A); $('p-tot').textContent=A>0?Math.round(100*M/A)+'%':'–';
  $('qpct').textContent=A>0?(100*M/A).toFixed(1)+'%':'–';
  $('qof').textContent=`of ${fmt(A)} m² counted surface meets ${sCm} cm`;
@@ -754,7 +867,7 @@ function statsQ(){
   ` ${t===tt?'This is the tool’s setting.':t<tt?`Stricter than the tool, which allows ${tt}.`:`More lenient than the tool, which allows ${tt}.`}`+
   ` It changes the shares above and below and the colours on the map.`;
  for(const i of $('pQ').querySelectorAll('input')){const d=i.dataset; i.checked=d.c?!!V.count[d.c]:d.s?!!V.show[d.s]:d.o?!!V.ov[d.o]:!!V.walk;}
- $('walk').style.display=(tab===1&&!V.walk)?'none':'';}
+ for(const w of ['walk','walkc']) $(w).style.display=(tab===1&&!V.walk)?'none':'';}
 let QL=null, qerr=null, qbusy=false;
 async function ensureQ(){ if(QL||qerr||qbusy) return renderQ(); qbusy=true;
  try{const bin=Uint8Array.from(atob(QA.b64),c=>c.charCodeAt(0));
@@ -762,7 +875,7 @@ async function ensureQ(){ if(QL||qerr||qbusy) return renderQ(); qbusy=true;
   const n=QA.w*QA.h, R=QA.rows.length; QL={lay:new Uint16Array(buf,0,R*n),ov:new Uint8Array(buf,R*n*2,n)};}
  catch(e){qerr=e; $('qnote').textContent='This browser cannot draw the quality layers (it lacks DecompressionStream); the numbers are still right.';}
  qbusy=false; renderQ();}
-const OVB={things:1,under:2,behind:4,unseen:8,open:16}, OVC={things:[222,206,178],under:[176,136,80],behind:[192,38,211],unseen:[37,99,235],open:[13,148,136]};
+const OVB={things:1,under:2,behind:4,unseen:8,open:16}, OVC=D.hidcol;
 function renderQ(){ statsQ(); if(!QL) return;
  const w=QA.w,h=QA.h,n=w*h,R=QA.rows.length,sh=3*V.tol,on=QA.rows.map(r=>!!V.show[r.key]),L=QA.lrgb;
  const under=['things','under'].filter(k=>V.ov[k]), over=['open','unseen','behind'].filter(k=>V.ov[k]);
@@ -777,8 +890,9 @@ function setTab(i){tab=i; keepV();
  $('img0').style.display=i?'none':''; $('qg').style.display=i?'':'none';
  marks.style.display=i?'none':''; leaders.style.display=i?'none':''; hl.style.display=i?'none':'';
  $('pP').style.display=i?'none':''; $('pQ').style.display=i?'':'none';
- $('walk').style.display=(i&&!V.walk)?'none':'';
- $('walk').setAttribute('stroke',i?'#1d2433':'#1b7a3a'); $('walk').setAttribute('opacity',i?.55:.75);
+ for(const w of ['walk','walkc']) $(w).style.display=(i&&!V.walk)?'none':'';
+ $('walkc').setAttribute('stroke-width',i?'6.6':'6.4'); $('walkc').setAttribute('opacity',i?.96:.95);
+ $('walk').setAttribute('opacity',i?.98:.96);
  const pn=$('panel'); if(pn.scrollHeight>pn.clientHeight) pn.scrollTop=0;
  renderLeg();
  if(adding) setadd(false); if(i) ensureQ();}

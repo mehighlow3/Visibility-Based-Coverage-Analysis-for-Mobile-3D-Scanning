@@ -104,8 +104,10 @@ def standpoints(Q, idx, F, G, R, max_inc_deg=60.0, el=(-30.0, 65.0), sensor_h=1.
             continue
         geo[s + np.unique(ti)] = True
         resolved = np.zeros(len(cc), bool)
-        # Strict precedence order: REACH > CUT > AIR > UNK. Once a target has >= 1 clear view
-        # from a higher-precedence floor class, lower-precedence rays never affect classify/actions.
+        # Strict precedence order: REACH > CUT > AIR > UNK. A target is resolved only once a
+        # higher-precedence floor class has a clear view within its own limit (r <= Rt), which
+        # satisfies both V (r <= R) and Vc (r <= Rt); if REACH/CUT only saw it at > Rt, lower
+        # classes may still offer a closer (<= Rt) view for Vc.
         for cl_code in (REACH, CUT, AIR, UNK):
             sel = (k_cls == cl_code) & ~resolved[ti]
             if not sel.any():
@@ -114,8 +116,10 @@ def standpoints(Q, idx, F, G, R, max_inc_deg=60.0, el=(-30.0, 65.0), sensor_h=1.
             blk = G_.los_blocked(G, P0_c, cc[ti_c])
             ti_c, ci_c, cj_c, r_c = ti_c[~blk], ci_c[~blk], cj_c[~blk], r_c[~blk]
             if len(ti_c):
-                resolved[ti_c] = True
-                rows.append(ci_c * sh[1] + cj_c); cols.append(ti_c + s); near.append(r_c <= Rt[s + ti_c])
+                in_rt = r_c <= Rt[s + ti_c]
+                if in_rt.any():
+                    resolved[ti_c[in_rt]] = True
+                rows.append(ci_c * sh[1] + cj_c); cols.append(ti_c + s); near.append(in_rt)
         if log and s % (chunk * 10) == 0:
             log(f"      standpoints {s:,}/{len(idx):,}")
     rows = np.concatenate(rows) if rows else np.zeros(0, np.int64)

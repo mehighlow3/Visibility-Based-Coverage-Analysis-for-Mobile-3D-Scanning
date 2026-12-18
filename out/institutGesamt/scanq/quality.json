@@ -142,10 +142,10 @@
   "priority_gain_m2": 114.9,
   "priority_gain_pct": 3.73,
   "time_s": {
-   "quality": 8.47,
-   "dense_grid": 21.4,
-   "plan": 10.5,
-   "total": 46.9
+   "quality": 6.78,
+   "dense_grid": 20.6,
+   "plan": 8.5,
+   "total": 41.6
   },
   "recommendations": [
    "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",

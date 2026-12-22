@@ -2,7 +2,7 @@
 
     python pass_rule.py          # virtual office and institute, about 3 min -> pass_rule.json
 
-The numbers behind the question to Stefan in the mail of 14.12. Two rules for a patch:
+Two rules for a patch:
   strict   (the tool) every expected cell of s = 5 cm holds a point;
   3x3      every expected cell of h = s/2 = 2.5 cm holds a point, or one of its 8 neighbours
            on the same plane does.
@@ -32,25 +32,14 @@ sys.path.insert(0, str(ROOT))
 from scanq import assess as A, quality, session   # noqa: E402
 
 S_REQ = 0.05
-SAME_DOT = 0.90      # same plane: the normals agree this well, and
-SAME_TOL = 0.06      # m, the neighbour's points lie this close to it (values of quality.evaluate)
-EVALUATE = quality.evaluate
-
-# first walk of the virtual office, as in export_sim_3d.py: (x, y[, pause in s])
-WALK_1 = [
-    (1.4, 6.0, 1.0), (2.75, 6.0),
-    (2.75, 8.2), (1.8, 8.8), (1.8, 9.5), (3.8, 9.5), (4.6, 8.5), (2.75, 8.2), (2.75, 6.0),
-    (2.75, 3.8), (1.8, 3.2), (1.8, 2.6), (2.6, 2.2), (2.75, 3.8), (2.75, 6.0),
-    (6.0, 6.0), (8.75, 6.0), (8.75, 8.0, 1.0), (8.75, 6.0), (12.0, 6.0, 1.0),
-    (8.75, 6.0), (3.0, 6.0),
-]
+SAME_TOL = 0.06      # m: neighbours are on one plane if their normals agree (quality.SAME_DOT) and their points lie this close to it
 
 
-def passes_3x3(v):
+def passes_3x3(store, C):
     """Per patch: does every expected h-cell have a point in its 3 x 3 neighbourhood?
-    v: the arrays of quality.evaluate (H hits and E expected cells, both per h-cell)."""
-    H, E, nbr, nb = v["H"], v["E"], v["nbr"], v["nb"]
-    dom, normal, on_plane, centre, mask = v["dom"], v["normal"], v["pc"], v["c_own"], v["V"]["mask"]
+    C: from quality.cells (H hits and E expected cells, both per h-cell)."""
+    H, E, nbr, dom, normal, on_plane, centre = (C[k] for k in ("H", "E", "nbr", "dom", "normal", "on_plane", "centroid"))
+    mask, nb = store.view()["mask"], store.nb
     P = np.zeros((len(H), nb + 2, nb + 2), bool)          # each patch with a rim of one cell
     P[:, 1:-1, 1:-1] = H
     # step to the neighbour: (which of its cells, where they go in the rim)
@@ -62,7 +51,7 @@ def passes_3x3(v):
             off = [0, 0, 0]; off[a], off[b], off[d] = da, db, dd
             r = nbr[:, quality.OFFS27.index(tuple(off))]
             i = np.flatnonzero((dom == d) & (r >= 0)); r = r[i]
-            same = ((dom[r] == d) & (np.einsum("ni,ni->n", normal[i], normal[r]) >= SAME_DOT)
+            same = ((dom[r] == d) & (np.einsum("ni,ni->n", normal[i], normal[r]) >= quality.SAME_DOT)
                     & (np.abs(np.einsum("ni,ni->n", normal[i], centre[r] - on_plane[i])) <= SAME_TOL))
             i, r = i[same], r[same]
             (from_a, to_a), (from_b, to_b) = edge[da], edge[db]
@@ -71,24 +60,12 @@ def passes_3x3(v):
     return (near | ~E).reshape(len(E), -1).all(1)
 
 
-def evaluate_3x3(store, **kw):
-    """quality.evaluate under the 3x3 rule: a patch that only this rule passes gets spacing s.
-    The expected cells are read from quality.evaluate as it returns, so both rules judge the
-    same cells and the tool stays as it is."""
+def evaluate_3x3(store, max_inc_deg=60.0, G=None, fill_ok=quality.FILL_OK):
+    """quality.evaluate under the 3x3 rule: a patch that only this rule passes gets spacing s."""
     assert abs(store.g / store.nb - S_REQ / 2) < 1e-9, "the store must hold cells of s/2"
-    v = {}
-
-    def on_return(frame, event, _):
-        if event == "return" and frame.f_code is EVALUATE.__code__:
-            v.update(frame.f_locals)
-
-    sys.setprofile(on_return)
-    try:
-        Q = EVALUATE(store, **kw)
-    finally:
-        sys.setprofile(None)
-    strict = Q["achieved"] <= S_REQ + 1e-9
-    ok = passes_3x3(v)[Q["row"]]
+    C = quality.cells(store, max_inc_deg, G)
+    Q = quality.grade(store, C, fill_ok)
+    strict, ok = Q["achieved"] <= S_REQ + 1e-9, passes_3x3(store, C)[Q["row"]]
     assert ok[strict].all(), "whatever passes strict must pass 3x3"
     Q["achieved"] = np.where(ok & ~strict, S_REQ, Q["achieved"])
     return Q
@@ -97,30 +74,25 @@ def evaluate_3x3(store, **kw):
 def both_rules(B):
     """The tool's assessment as it is, and with the 3x3 rule in its place."""
     R = A.assess(B, s_req=S_REQ, log=lambda *a: None)
-    quality.evaluate = evaluate_3x3
+    strict, quality.evaluate = quality.evaluate, evaluate_3x3
     try:
         R3 = A.assess(B, s_req=S_REQ, log=lambda *a: None)
     finally:
-        quality.evaluate = EVALUATE
+        quality.evaluate = strict
     return R, R3
 
 
 def office():
-    import open3d as o3d
     from experiments import sim_scan as SS
-    mesh, V, T, L, boxes = SS.build_office_complex()
-    rc = o3d.t.geometry.RaycastingScene()
-    rc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
-    t, p, rot = SS.waypoints_to_traj(WALK_1, speed=0.85, hz=10.0)
-    sweeps, pts, tids = SS.simulate_walk(rc, t, p, rot)
+    office = SS.Office()
+    t, p, sweeps, hits = office.walk(SS.WALK_1)
     R, R3 = both_rules(SS.build_scanq_state("virtual_office", sweeps, t, p))
     page = json.loads((ROOT / "out" / "virtual_office" / "scanq" / "quality.json").read_text(encoding="utf-8"))["summary"]
     assert all(R["summary"][k] == page[k] for k in ("met_pct", "surface_m2")), "not the scan on the virtual office page"
-    gt, _, _, gt_nrm = SS.sample_gt_building(V, T, L, spacing=SS.GT_LATTICE_M, boxes=boxes, lattice=True)
-    hits = SS.filter_building_scan_pts(pts, tids, L)
+    dist = office.lattice_dist(hits)
     out = {}
     for rule, Q in (("strict", R["Q"]), ("3x3", R3["Q"])):          # both on the surface the tool grades
-        a = SS.patch_validation(dict(R, Q=Q), gt, gt_nrm, hits, rc, L, s_req=S_REQ)
+        a = office.agreement(dict(R, Q=Q), dist)
         x = a["sqrt2_s"]
         out[rule] = dict(compared_m2=a["matched_building_m2"], pass_pct=x["scanq_pass_pct"], true_pct=x["gt_pass_pct"],
                          wrong_pass_pct=x["false_pass_pct"], wrong_pass_m2=x["fp_m2"], wrong_fail_m2=x["fn_m2"])

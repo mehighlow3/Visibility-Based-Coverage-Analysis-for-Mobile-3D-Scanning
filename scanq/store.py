@@ -31,48 +31,81 @@ def _fib_sphere(n):
 DIRS = _fib_sphere(ND)          # unit vectors, direction sensor -> point
 
 
+def _key(ijk):
+    """One integer per lattice cell."""
+    q = ijk + (1 << 19)
+    return (q[:, 0] << 40) | (q[:, 1] << 20) | q[:, 2]
+
+
+class Lookup:
+    """Find patches by lattice cell: Lookup(cells)(others) is the row in `cells` of each of
+    `others`, -1 where it is not there. Works across scans on the same lattice."""
+    def __init__(self, ijk):
+        k = _key(ijk)
+        self.order = np.argsort(k)
+        self.keys = k[self.order]
+
+    def __call__(self, ijk):
+        if not len(self.keys):
+            return np.full(len(ijk), -1)
+        k = _key(ijk)
+        pos = np.clip(np.searchsorted(self.keys, k), 0, len(self.keys) - 1)
+        return np.where(self.keys[pos] == k, self.order[pos], -1)
+
+
 class PatchStore:
     def __init__(self, lo, hi, g=0.20, nb=8):
-        self.g, self.nb = float(g), int(nb)
-        self.gl = np.floor(np.asarray(lo, float) / g).astype(np.int64)
-        self.shape = tuple((np.ceil(np.asarray(hi, float) / g).astype(np.int64) - self.gl).tolist())
-        self.lut = np.full(self.shape, -1, np.int32)
-        self.n_rows = 0
-        self._alloc(1 << 16)
+        gl = np.floor(np.asarray(lo, float) / g).astype(np.int64)
+        gh = np.ceil(np.asarray(hi, float) / g).astype(np.int64)
+        self._start(float(g), int(nb), gl, tuple((gh - gl).tolist()))
+
+    @classmethod
+    def like(cls, other):
+        """An empty store on the lattice of another one, so that the two can be merged."""
+        s = cls.__new__(cls)
+        s._start(other.g, other.nb, other.gl.copy(), other.shape)
+        return s
 
     # ---------------------------------------------------------------- storage
+    def _start(self, g, nb, gl, shape, cap=1 << 16):
+        self.g, self.nb, self.gl, self.shape = g, nb, gl, shape
+        self.lut = np.full(shape, -1, np.int32)          # lattice cell -> row
+        self.n_rows = self.cap = 0
+        self._alloc(cap)
+
     def _alloc(self, cap):
-        old = getattr(self, "cap", 0)
+        n = self.n_rows
+
         def grow(name, shape, dtype, fill):
             a = np.full((cap,) + shape, fill, dtype)
-            if old:
-                a[:self.n_rows] = getattr(self, name)[:self.n_rows]
+            if n:
+                a[:n] = getattr(self, name)[:n]
             setattr(self, name, a)
         grow("ijk", (3,), np.int32, 0)
         grow("M", (13,), np.float64, 0.0)        # n | x y z | xx xy xz yy yz zz | dx dy dz
         grow("mask", (3, self.nb * self.nb), bool, False)
         grow("vr", (ND,), np.float32, np.inf)
-        grow("dirty", (), bool, False)
+        grow("dirty", (), bool, False)           # touched since last looked at: for local replanning (P2)
         self.cap = cap
 
+    def _add_rows(self, cells):
+        """The next free rows for lattice cells (flat index) that have none yet."""
+        n = self.n_rows + len(cells)
+        if n > self.cap:
+            self._alloc(max(self.cap * 2, n))
+        rows = np.arange(self.n_rows, n, dtype=np.int32)
+        self.lut.reshape(-1)[cells] = rows
+        self.ijk[rows] = np.stack(np.unravel_index(cells, self.shape), 1)
+        self.n_rows = n
+
     def _rows(self, world):
+        """Row of each point (cells seen for the first time get one), and which points lie on the lattice."""
         ijk = np.floor(world / self.g).astype(np.int64) - self.gl
         ok = ((ijk >= 0) & (ijk < np.array(self.shape))).all(1)
-        ijk = ijk[ok]
-        flat = np.ravel_multi_index(ijk.T, self.shape)
+        cells = np.ravel_multi_index(ijk[ok].T, self.shape)
         lut = self.lut.reshape(-1)
-        rows = lut[flat]
-        new = np.unique(flat[rows < 0])
-        if len(new):
-            if self.n_rows + len(new) > self.cap:
-                self._alloc(max(self.cap * 2, self.n_rows + len(new)))
-                lut = self.lut.reshape(-1)
-            ids = np.arange(self.n_rows, self.n_rows + len(new), dtype=np.int32)
-            lut[new] = ids
-            self.ijk[ids] = np.stack(np.unravel_index(new, self.shape), 1)
-            self.n_rows += len(new)
-            rows = lut[flat]
-        return rows, ok
+        self._add_rows(np.unique(cells[lut[cells] < 0]))
+        return lut[cells], ok
 
     # ---------------------------------------------------------------- update
     def add(self, world, origin, rng):
@@ -83,7 +116,6 @@ class PatchStore:
         d = world - origin
         d /= np.linalg.norm(d, axis=1, keepdims=True)
         x, y, z = world.T
-        n = self.n_rows
         cols = (None, x, y, z, x*x, x*y, x*z, y*y, y*z, z*z, d[:, 0], d[:, 1], d[:, 2])
         ur, inv = np.unique(rows, return_inverse=True)
         for c, w in enumerate(cols):
@@ -96,25 +128,16 @@ class PatchStore:
         k = np.argmax(d @ DIRS.T, axis=1)
         np.minimum.at(self.vr.reshape(-1), rows.astype(np.int64) * ND + k, rng.astype(np.float32))
         self.dirty[ur] = True
-        return len(ur)
 
     def merge(self, other):
         """Fold another store on the same lattice into this one."""
         assert other.g == self.g and other.nb == self.nb and other.shape == self.shape \
             and (other.gl == self.gl).all(), "stores must share the lattice"
         m = other.n_rows
-        flat = np.ravel_multi_index(other.ijk[:m].T.astype(np.int64), self.shape)
+        cells = np.ravel_multi_index(other.ijk[:m].T.astype(np.int64), self.shape)
         lut = self.lut.reshape(-1)
-        new = flat[lut[flat] < 0]
-        if len(new):
-            if self.n_rows + len(new) > self.cap:
-                self._alloc(max(self.cap * 2, self.n_rows + len(new)))
-                lut = self.lut.reshape(-1)
-            ids = np.arange(self.n_rows, self.n_rows + len(new), dtype=np.int32)
-            lut[new] = ids
-            self.ijk[ids] = np.stack(np.unravel_index(new, self.shape), 1)
-            self.n_rows += len(new)
-        r = lut[flat]
+        self._add_rows(cells[lut[cells] < 0])
+        r = lut[cells]
         self.M[r] += other.M[:m]
         self.mask[r] |= other.mask[:m]
         self.vr[r] = np.minimum(self.vr[r], other.vr[:m])
@@ -148,15 +171,11 @@ class PatchStore:
     @classmethod
     def load(cls, path):
         z = np.load(path)
-        s = cls.__new__(cls)
-        s.g, s.nb = float(z["g"]), int(z["nb"])
-        s.gl, s.shape = z["gl"], tuple(z["shape"].tolist())
         n = len(z["ijk"])
-        s.n_rows = 0
-        s.lut = np.full(s.shape, -1, np.int32)
-        s._alloc(max(n, 1))
+        s = cls.__new__(cls)
+        s._start(float(z["g"]), int(z["nb"]), z["gl"], tuple(z["shape"].tolist()), cap=max(n, 1))
         s.n_rows = n
         s.ijk[:n] = z["ijk"]; s.M[:n] = z["M"]; s.vr[:n] = z["vr"]
         s.mask[:n] = np.unpackbits(z["mask"], axis=-1)[..., :s.nb * s.nb].astype(bool)
-        s.lut[s.ijk[:n, 0], s.ijk[:n, 1], s.ijk[:n, 2]] = np.arange(n, dtype=np.int32)
+        s.lut[tuple(s.ijk[:n].T)] = np.arange(n, dtype=np.int32)
         return s

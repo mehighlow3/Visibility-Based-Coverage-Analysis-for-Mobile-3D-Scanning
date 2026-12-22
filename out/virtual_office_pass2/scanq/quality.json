@@ -32,28 +32,28 @@
   "ceil_z": 2.97,
   "sensor_height_m": 1.48,
   "warnings": [],
-  "surface_m2": 688.5,
-  "met_m2": 626.0,
-  "met_pct": 90.9,
+  "surface_m2": 632.7,
+  "met_m2": 570.3,
+  "met_pct": 90.1,
   "deficit_m2": 62.4,
   "deficit_by_kind": {
    "closer": 40.9,
-   "enter": 0.0,
-   "explore": 0.1,
+   "enter": 0.1,
+   "explore": 0.3,
    "blocked": 0.2,
    "beyond": 0.0,
-   "again": 11.6,
+   "again": 11.4,
    "limit": 9.5
   },
   "deficit_never_seen_close_m2": 31.7,
   "deficit_seen_close_m2": 30.7,
   "closer_not_listed_m2": 10.2,
-  "met_pct_flat": 91.6,
+  "met_pct_flat": 90.8,
   "things_counted": false,
   "by_class": {
    "wall": {
-    "m2": 334.8,
-    "met_pct": 91.7
+    "m2": 279.0,
+    "met_pct": 90.0
    },
    "floor": {
     "m2": 142.6,
@@ -72,28 +72,28 @@
     "met_pct": 84.4
    },
    "top": {
-    "m2": 17.5,
-    "met_pct": 77.4
+    "m2": 17.4,
+    "met_pct": 77.3
    },
    "clutter": {
     "m2": 86.3,
     "met_pct": 77.1
    }
   },
-  "things_m2": 103.9,
+  "things_m2": 103.8,
   "things_met_pct": 77.1,
-  "building_m2": 688.5,
-  "building_met_pct": 90.9,
+  "building_m2": 632.7,
+  "building_met_pct": 90.1,
   "hidden": {
    "floor_under_things_m2": 2.6,
    "wall_behind_things_m2": 6.7,
-   "wall_not_seen_m2": 1.0,
+   "wall_not_seen_m2": 0.9,
    "things_footprint_m2": 20.3
   },
   "presumed": {
    "presumed_wall_m2": 6.7,
    "presumed_floor_m2": 2.6,
-   "unseen_wall_m2": 1.0
+   "unseen_wall_m2": 0.9
   },
   "p_fix": {
    "flat": 0.95,
@@ -104,12 +104,14 @@
   "closer_frac": 0.75,
   "same_frac": 0.0,
   "second_look": false,
-  "outside_m2": 85.8,
+  "outside_m2": 141.5,
+  "outside_behind_line_m2": 0.0,
+  "window_lines": [],
   "achieved_pct": {
-   "2.5 cm": 50.5,
-   "5 cm": 40.4,
-   "10 cm": 8.0,
-   "20 cm": 1.1
+   "2.5 cm": 55.0,
+   "5 cm": 35.2,
+   "10 cm": 8.7,
+   "20 cm": 1.2
   },
   "floor": {
    "reachable_m2": 121.5,
@@ -137,15 +139,15 @@
   },
   "actions": 2,
   "actions_gain_m2": 29.1,
-  "actions_gain_pct": 4.23,
+  "actions_gain_pct": 4.6,
   "priority_actions": 1,
   "priority_gain_m2": 27.5,
-  "priority_gain_pct": 3.99,
+  "priority_gain_pct": 4.35,
   "time_s": {
-   "quality": 1.56,
-   "dense_grid": 4.7,
-   "plan": 3.9,
-   "total": 10.8
+   "quality": 1.62,
+   "dense_grid": 5.0,
+   "plan": 4.5,
+   "total": 18.5
   },
   "recommendations": [
    "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
@@ -177,7 +179,7 @@
    ],
    "clearance_m": 0.86,
    "area_m2": 29.1,
-   "gain_pct": 3.99,
+   "gain_pct": 4.35,
    "priority": "high",
    "new_m2": 27.7,
    "closer_m2": 1.4,
@@ -213,7 +215,7 @@
    ],
    "clearance_m": 0.64,
    "area_m2": 1.7,
-   "gain_pct": 0.23,
+   "gain_pct": 0.25,
    "priority": "minor",
    "new_m2": 1.6,
    "closer_m2": 0.1,

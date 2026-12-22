@@ -17,10 +17,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from scanq import assess as A, build, session            # noqa: E402
+from scanq import assess as A, build, grid, io, plan, session   # noqa: E402
+from scanq.store import Lookup                                   # noqa: E402
 
 NEAR = 1.0
 S_REQ = 0.05
@@ -33,6 +35,7 @@ def register(src_pcd, dst_pcd, seeds=3, log=print):
     vertical; the tilt of the result is returned as a check."""
     import open3d as o3d
     reg = o3d.pipelines.registration
+
     def load(p):
         pc = o3d.io.read_point_cloud(str(p))
         out = []
@@ -64,79 +67,63 @@ def register(src_pcd, dst_pcd, seeds=3, log=print):
     return best
 
 
-def key(ijk):
-    q = ijk + (1 << 19)
-    return (q[:, 0] << 40) | (q[:, 1] << 20) | q[:, 2]
+def registration(first, second, seeds=3):
+    """The transform second -> first, from the file of an earlier run or registered now, with its
+    quality: (T, dict(fitness, rmse_cm, tilt_deg, rotation_deg, shift_m))."""
+    f = HERE / f"two_sessions_T_{second}.npz"
+    if f.exists():
+        z = np.load(f); T, fit, rmse, tilt = z["T"], float(z["fit"]), float(z["rmse"]), float(z["tilt"])
+    else:
+        T, fit, rmse, tilt = register(*(io.SCANS / s / "recalculate_result.pcd" for s in (second, first)), seeds=seeds)
+        np.savez(f, T=T, fit=fit, rmse=rmse, tilt=tilt)
+    ang = float(np.degrees(np.arccos(np.clip((np.trace(T[:3, :3]) - 1) / 2, -1, 1))))
+    q = dict(fitness=round(fit, 3), rmse_cm=round(rmse * 100, 1), tilt_deg=round(tilt, 2),
+             rotation_deg=round(ang, 1), shift_m=round(float(np.linalg.norm(T[:3, 3])), 2))
+    print(f"  {second} -> {first}: fitness {q['fitness']}, rmse {q['rmse_cm']} cm, rotation {q['rotation_deg']} deg "
+          f"(tilt {q['tilt_deg']} deg), shift {q['shift_m']} m, dz {T[2, 3]:+.2f} m", flush=True)
+    return T, q
 
 
 def main(first, second):
-    from scipy.spatial import cKDTree
-    out = HERE.parent / "out"
-    tf = HERE / f"two_sessions_T_{second}.npz"
-    if tf.exists():
-        z = np.load(tf); T, fit, rmse, tilt = z["T"], float(z["fit"]), float(z["rmse"]), float(z["tilt"])
-    else:
-        from scanq import io
-        T, fit, rmse, tilt = register(io.SCANS / second / "recalculate_result.pcd",
-                                      io.SCANS / first / "recalculate_result.pcd")
-        np.savez(tf, T=T, fit=fit, rmse=rmse, tilt=tilt)
-    ang = np.degrees(np.arccos(np.clip((np.trace(T[:3, :3]) - 1) / 2, -1, 1)))
-    print(f"  {second} -> {first}: fitness {fit:.3f}, rmse {rmse*100:.1f} cm, rotation {ang:.1f} deg "
-          f"(tilt {tilt:.2f} deg), shift {np.linalg.norm(T[:3,3]):.2f} m, dz {T[2,3]:+.2f} m", flush=True)
-    if tilt > 3.0 or fit < 0.6:
+    T, reg = registration(first, second)
+    if reg["tilt_deg"] > 3.0 or reg["fitness"] < 0.6:
         print("  registration fails the checks (tilt > 3 deg or fitness < 0.6): not running the test")
         return
-
     B1 = session.load_or_build(first)
     R1 = A.assess(B1, s_req=S_REQ)
-    Q1, idx = R1["Q"], R1["idx"]
-    k1 = key(Q1["ijk"][idx]); area = Q1["area"][idx]; kind = R1["kind"]
+    Q1, idx, F = R1["Q"], R1["idx"], R1["F"]
+    area, centre = Q1["area"][idx], Q1["centre"][idx, :2]
 
     B2 = build.build(second, T=T, into=(B1["tree"], B1["store"]))
     B1["tree"].updateInnerOccupancy()
     n_before = B1["store"].n_rows
     B1["store"].merge(B2["store"])
-    Bm = dict(B1, traj=np.vstack([B1["traj"], B2["traj"]]), el_hist=B1["el_hist"] + B2["el_hist"])
-    Rm = A.assess(Bm, s_req=S_REQ, lattice_traj=B1["traj_full"])
-    Qm = Rm["Q"]
-    km = key(Qm["ijk"]); o = np.argsort(km); pos = np.clip(np.searchsorted(km[o], k1), 0, len(km) - 1)
-    hit = km[o][pos] == k1
-    met2 = np.zeros(len(k1), bool)
-    met2[hit] = Qm["achieved"][o[pos[hit]]] <= S_REQ + 1e-9
+    Rm = A.assess(dict(B1, traj=np.vstack([B1["traj"], B2["traj"]]), el_hist=B1["el_hist"] + B2["el_hist"]),
+                  s_req=S_REQ, lattice_traj=B1["traj_full"])
+    row = Lookup(Rm["Q"]["ijk"])(Q1["ijk"][idx])
+    fixed = (row >= 0) & (Rm["Q"]["achieved"][row] <= S_REQ + 1e-9)
 
-    S, V = R1["S"], R1["V"]
-    sh = S["cls"].shape
-    ci, cj = np.meshgrid(np.arange(sh[0]), np.arange(sh[1]), indexing="ij")
-    cxy = np.column_stack([S["origin"][0] + (ci.ravel() + 0.5) * S["cell"], S["origin"][1] + (cj.ravel() + 0.5) * S["cell"]])
     p2 = B2["traj"][:, :2]
-    on = cKDTree(p2).query(cxy)[0] <= NEAR
-    pred = np.asarray(V[np.flatnonzero(on)].sum(0)).ravel() > 0
-    near = cKDTree(p2).query(Q1["centre"][idx, :2])[0] <= 6.0      # comparison set: same neighbourhood
+    walk2 = cKDTree(p2)
+    pred = plan.viewed_from(R1["V"], np.flatnonzero(walk2.query(plan.centres(R1["S"]))[0] <= NEAR))
+    near = walk2.query(centre)[0] <= 6.0                           # comparison set: same neighbourhood
+
     def share(m):
-        return round(float(area[m & met2].sum()) / max(float(area[m].sum()), 1e-9), 3), round(float(area[m].sum()), 1)
-    F = R1["F"]
-    ij = np.floor(p2 / F["res"]).astype(int) - F["gl"]
-    ij = ij[((ij >= 0) & (ij < np.array(F["reach"].shape))).all(1)]
-    acts = R1["actions"]
-    axy = np.array([a["xy"] for a in acts]).reshape(-1, 2)
-    aon = cKDTree(p2).query(axy)[0] <= 1.5
-    rows = []
-    for i, a in enumerate(acts):
-        if aon[i]:
-            m = R1["covered"] == i
-            rows.append(dict(id=a["id"], kind=a["kind"], xy=a["xy"], gain_m2=a["gain_m2"], fixed_share=share(m)[0]))
-    res = dict(first=first, second=second, registration=dict(fitness=round(fit, 3), rmse_cm=round(rmse * 100, 1), tilt_deg=round(tilt, 2),
-                                                             rotation_deg=round(float(ang), 1), shift_m=round(float(np.linalg.norm(T[:3, 3])), 2)),
+        return dict(fixed_share=round(float(area[m & fixed].sum()) / max(float(area[m].sum()), 1e-9), 3),
+                    area_m2=round(float(area[m].sum()), 1))
+    ij, ok = grid.cells(p2, F)
+    ij = ij[ok]
+    rows = [dict(id=a["id"], kind=a["kind"], xy=a["xy"], gain_m2=a["gain_m2"], fixed_share=share(R1["covered"] == i)["fixed_share"])
+            for i, a in enumerate(R1["actions"]) if walk2.query(a["xy"])[0] <= 1.5]
+    res = dict(first=first, second=second, registration=reg,
                second_path_m=round(float(np.linalg.norm(np.diff(p2, axis=0), axis=1).sum()), 1),
-               second_path_on_first_floor=dict(reach=round(float(F["reach"][ij[:, 0], ij[:, 1]].mean()), 2),
-                                               cut=round(float(F["cut"][ij[:, 0], ij[:, 1]].mean()), 2),
-                                               unknown=round(float(F["unknown"][ij[:, 0], ij[:, 1]].mean()), 2)),
+               second_path_on_first_floor={k: round(float(F[k][ij[:, 0], ij[:, 1]].mean()), 2) for k in ("reach", "cut", "unknown")},
                store=dict(patches_first=int(n_before), patches_second=int(B2["store"].n_rows), patches_merged=int(B1["store"].n_rows)),
                before=R1["summary"], after=Rm["summary"],
-               predicted_fixable=dict(zip(("fixed_share", "area_m2"), share(pred))),
-               not_predicted_within_6m=dict(zip(("fixed_share", "area_m2"), share(~pred & near))),
-               not_predicted_elsewhere=dict(zip(("fixed_share", "area_m2"), share(~pred & ~near))),
-               predicted_by_kind={n: dict(zip(("fixed_share", "area_m2"), share(pred & (kind == k)))) for k, n in enumerate(A.KIND_NAMES)},
+               predicted_fixable=share(pred),
+               not_predicted_within_6m=share(~pred & near),
+               not_predicted_elsewhere=share(~pred & ~near),
+               predicted_by_kind={n: share(pred & (R1["kind"] == k)) for k, n in enumerate(plan.KIND_NAMES)},
                actions_on_second_path=rows)
     json.dump(res, open(HERE / "two_sessions.json", "w"), indent=1)
     print(json.dumps({k: v for k, v in res.items() if k not in ("before", "after")}, indent=1))

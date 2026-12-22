@@ -16,6 +16,8 @@ split-levels above the local floor height read under the walk, local_floor_grid)
     nofloor      walkable cells NOT connected to trajectory, with no floor seen (windows/voids)
     opening      unknown columns next to reach, wide enough to walk into
 """
+import itertools
+
 import numpy as np
 from scipy import ndimage
 
@@ -117,6 +119,34 @@ def dense(tree, lo, hi, res):
     return dict(L=L, gl=gl, res=res, shape=shape)
 
 
+def cells(xy, F):
+    """Floor-map cell (i, j) of each position, and whether it lies on the map."""
+    ij = np.floor(np.asarray(xy)[:, :2] / F["res"]).astype(np.int64) - F["gl"]
+    return ij, ((ij >= 0) & (ij < np.array(F["reach"].shape))).all(1)
+
+
+def sample(layer, xy, F, outside):
+    """Value of a floor-map layer at each position; `outside` for positions off the map."""
+    ij, ok = cells(xy, F)
+    v = np.full(len(ij), outside, layer.dtype)
+    v[ok] = layer[ij[ok, 0], ij[ok, 1]]
+    return v
+
+
+def floor_under(F, xy):
+    """Floor height at each position (one number where the scan has one floor height)."""
+    if not F["local_floor"]:
+        return F["floor_z"]
+    ij = np.clip(cells(xy, F)[0], 0, np.array(F["reach"].shape) - 1)
+    return F["floor_z_xy"][ij[:, 0], ij[:, 1]]
+
+
+def layers(G, floor, z, snap, lo=0):
+    """Grid layer at z [m] above the floor, which is one height or one per column (nx, ny, 1)."""
+    k = snap((np.atleast_2d(floor)[:, :, None] + z) / G["res"]).astype(np.int32) - G["gl"][2]
+    return np.clip(k, lo, G["L"].shape[2] - 1 + lo)
+
+
 def geodesic(mask, seed, res):
     d = np.full(mask.shape, np.inf)
     cur = seed & mask
@@ -130,122 +160,104 @@ def geodesic(mask, seed, res):
     return d
 
 
-def floor_map(G, floor_z, traj, radius=8.0, band=BAND, body_m=BODY_M, ceil_z=None):
-    L, gl, res = G["L"], G["gl"], G["res"]
-    traj = np.asarray(traj, float)
-    traj_xy = traj[:, :2]
-    shape = L.shape[:2]
-    nz_grid = L.shape[2]
-    # Cap upper obstacle band safely below low ceilings (e.g. 2.08 m basement -> band_hi = 1.90 m)
-    band_lo = float(band[0])
-    band_hi = float(band[1])
-    if ceil_z is not None:
-        band_hi = min(band_hi, max(band_lo + 0.4, (ceil_z - floor_z) - 0.18))
-    band_use = (band_lo, round(band_hi, 2))
-    fz_xy, is_local = local_floor_grid(G, traj)
-    if not is_local:
-        k0 = max(int(np.floor((floor_z + band_lo) / res)) - gl[2], 0)
-        k1 = min(int(np.ceil((floor_z + band_hi) / res)) - gl[2], nz_grid)
-        S = L[:, :, k0:k1]
-        nbz = max(k1 - k0, 1)
-        n_occ = (S == 1).sum(2); n_free = (S == 0).sum(2); n_unk = nbz - n_occ - n_free
-        f0 = max(int(np.floor((floor_z - FLOOR_TOL) / res)) - gl[2], 0)
-        f1 = min(int(np.ceil((floor_z + FLOOR_TOL) / res)) - gl[2], nz_grid)
-        floor_seen = (L[:, :, f0:f1] == 1).any(2)
-        c0 = max(k1, 1)
-        # Overhead ceiling: occupied voxel above body band with observed free air right underneath
-        # (ignores vertical exterior walls/trees and open sky outside ground-floor windows)
-        ceil_seen = ((L[:, :, c0:] == 1) & (L[:, :, c0 - 1:-1] == 0)).any(2) if c0 < nz_grid else np.zeros(shape, bool)
-    else:
-        # Vectorized per-column slicing for ramps and split-level floors
-        kz = np.arange(nz_grid, dtype=np.int32)[None, None, :]
-        k0 = np.clip(np.floor((fz_xy + band_lo) / res).astype(np.int32) - gl[2], 0, nz_grid - 1)[:, :, None]
-        k1 = np.clip(np.ceil((fz_xy + band_hi) / res).astype(np.int32) - gl[2], 1, nz_grid)[:, :, None]
-        in_band = (kz >= k0) & (kz < k1)
-        nbz = np.maximum(in_band.sum(2), 1)
-        n_occ = (in_band & (L == 1)).sum(2)
-        n_free = (in_band & (L == 0)).sum(2)
-        n_unk = nbz - n_occ - n_free
-        f0 = np.clip(np.floor((fz_xy - FLOOR_TOL) / res).astype(np.int32) - gl[2], 0, nz_grid - 1)[:, :, None]
-        f1 = np.clip(np.ceil((fz_xy + FLOOR_TOL) / res).astype(np.int32) - gl[2], 1, nz_grid)[:, :, None]
-        floor_seen = ((kz >= f0) & (kz < f1) & (L == 1)).any(2)
-        above = kz >= np.maximum(k1, 1)
-        ovh = np.zeros_like(L, bool)
-        ovh[:, :, 1:] = (L[:, :, 1:] == 1) & (L[:, :, :-1] == 0)
-        ceil_seen = (above & ovh).any(2)
-    ij = np.floor(traj_xy / res).astype(np.int64) - gl[:2]
-    ij = ij[((ij >= 0) & (ij < np.array(shape))).all(1)]
-    seed = np.zeros(shape, bool); seed[ij[:, 0], ij[:, 1]] = True
-    domain = ndimage.distance_transform_edt(~seed) * res <= radius
-    blocked = n_occ > 0
-    open_ = ~blocked & (n_free >= OPEN_MIN * nbz)
-    unknown = ~blocked & (n_unk >= UNK_MIN * nbz) & domain
-    b = max(1, int(round(body_m / res)))
-    ker = np.ones((b, b), bool)
-    # Eroded C-space: centers where a body_m square fits without touching any obstacle.
-    # Dilation back gives the walkable floor footprint (for display/area), while standpoints
-    # and geodesic walking paths stay strictly inside the eroded C-space.
-    eroded = ndimage.binary_erosion(open_, ker)
-    walk = ndimage.binary_dilation(eroded, ker) & open_
-    lab, _ = ndimage.label(eroded, S4)
-    # Connect walked rooms safely: grow trajectory seed up to b//2 steps strictly inside open_
-    # (never crosses walls), so walking slightly off-center in a narrow room still connects it.
-    seed_open = seed & open_
-    for _ in range(max(1, b // 2)):
-        seed_open = ndimage.binary_dilation(seed_open, S4) & open_
-    ids = np.unique(lab[seed_open & eroded]); ids = ids[ids > 0]
-    stand_reach = np.isin(lab, ids)
-    reach = ndimage.binary_dilation(stand_reach, ker) & open_
-    # Dual indoor support for cut-off regions:
-    #   1) floor_seen >= SUPPORT_MIN (excludes upper-floor windows & voids)
-    #   2) ceil_seen  >= CEIL_SUPPORT_MIN on indoor scans (excludes ground-floor streets/courtyards
-    #      seen through windows, which have flat ground at z=0 but open sky above).
-    off_stand = eroded & ~stand_reach & domain
-    olab, no = ndimage.label(off_stand, S4)
-    if no:
-        idx_c = np.arange(1, no + 1)
-        f_share = np.asarray(ndimage.mean(floor_seen, olab, idx_c))
-        c_share = np.asarray(ndimage.mean(ceil_seen, olab, idx_c))
-        indoor_ok = (f_share >= SUPPORT_MIN) & (c_share >= CEIL_SUPPORT_MIN if ceil_z is not None else True)
-        stand_cut = np.isin(olab, np.flatnonzero(indoor_ok) + 1)
-    else:
-        stand_cut = np.zeros(shape, bool)
-    stand_nofloor = off_stand & ~stand_cut
-    cut = ndimage.binary_dilation(stand_cut, ker) & open_ & ~reach
-    nofloor = (walk & ~reach & domain) & ~cut
-    # C-space geodesic walking distance along feasible standpoints
-    dist = geodesic(stand_reach, seed_open & stand_reach, res)
-    front = unknown & ndimage.binary_dilation(reach, S4)
+def _columns(G, floor, band):
+    """Per column: the number of layers in the body band, how many of them are occupied and free, and
+    whether a floor and a ceiling were seen. Ceiling: an occupied cell above the band with observed free
+    air right underneath (not a wall or a tree outside, nor the open sky over a street)."""
+    occ, free = G["L"] == 1, G["L"] == 0
+    kz = np.arange(G["L"].shape[2], dtype=np.int32)[None, None, :]
+
+    def between(z_lo, z_hi):
+        return (kz >= layers(G, floor, z_lo, np.floor)) & (kz < layers(G, floor, z_hi, np.ceil, lo=1))
+    in_band = between(*band)
+    underside = np.zeros_like(occ)
+    underside[:, :, 1:] = occ[:, :, 1:] & free[:, :, :-1]
+    return (np.maximum(in_band.sum(2), 1), (in_band & occ).sum(2), (in_band & free).sum(2),
+            (between(-FLOOR_TOL, FLOOR_TOL) & occ).any(2),
+            ((kz >= layers(G, floor, band[1], np.ceil, lo=1)) & underside).any(2))
+
+
+def _openings(unknown, reach, dist, gl, res, b):
+    """Unobserved columns next to the reachable floor, wide enough to walk into (b: body width in cells)."""
     ulab, _ = ndimage.label(unknown, S4)
     usize = np.bincount(ulab.ravel())
-    flab, _ = ndimage.label(front, S8)
-    dnear = ndimage.grey_erosion(np.where(np.isfinite(dist), dist, 1e9), footprint=np.ones((b + 2, b + 2), bool))
-    ops = []
+    flab, _ = ndimage.label(unknown & ndimage.binary_dilation(reach, S4), S8)
+    walk_to = ndimage.grey_erosion(np.where(np.isfinite(dist), dist, 1e9), footprint=np.ones((b + 2, b + 2), bool))
+    ops, ids = [], []
     for i, sl in enumerate(ndimage.find_objects(flab), 1):
         m = flab[sl] == i
         ii, jj = np.nonzero(m)
         width = (max(np.ptp(ii), np.ptp(jj)) + 1) * res
-        beyond = float(usize[np.unique(ulab[sl][m])].sum()) * res * res
-        if width < MIN_WIDTH_M or beyond < MIN_BEYOND_M2:
+        behind = float(usize[np.unique(ulab[sl][m])].sum()) * res * res
+        if width < MIN_WIDTH_M or behind < MIN_BEYOND_M2:
             continue
-        c = (np.array([ii.mean() + sl[0].start, jj.mean() + sl[1].start]) + gl[:2] + 0.5) * res
-        wm = float(dnear[sl][m].min())
+        c = (np.array([ii.mean() + sl[0].start, jj.mean() + sl[1].start]) + gl + 0.5) * res
+        walk_m = float(walk_to[sl][m].min())
+        ids.append(i)
         ops.append(dict(xy=[round(float(c[0]), 2), round(float(c[1]), 2)], width_m=round(float(width), 1),
-                        beyond_m2=round(beyond, 1), walk_m=round(wm, 1) if wm < 1e8 else None, _id=i))
-    opening = np.isin(flab, [o["_id"] for o in ops])
-    clab, nc = ndimage.label(cut, S4)
-    return dict(blocked=blocked, open=open_, unknown=unknown, walk=walk, reach=reach, cut=cut,
-                nofloor=nofloor, stand_reach=stand_reach, stand_cut=stand_cut, stand_nofloor=stand_nofloor,
-                floor_seen=floor_seen, ceil_seen=ceil_seen, ceil_z=ceil_z,
-                floor_z_xy=fz_xy, local_floor=is_local,
-                floor_seen_share=dict(reach=float(floor_seen[reach].mean()) if reach.any() else 0.0,
-                                      cut=float(floor_seen[cut].mean()) if cut.any() else 0.0,
-                                      nofloor=float(floor_seen[nofloor].mean()) if nofloor.any() else 0.0),
-                ceil_seen_share=dict(reach=float(ceil_seen[reach].mean()) if reach.any() else 0.0,
-                                     cut=float(ceil_seen[cut].mean()) if cut.any() else 0.0,
-                                     nofloor=float(ceil_seen[nofloor].mean()) if nofloor.any() else 0.0),
-                cut_lab=clab, opening=opening, openings=ops, dist=dist, domain=domain, seed=seed,
-                gl=gl[:2], res=res, floor_z=floor_z, body_m=body_m, band=band_use,
+                        beyond_m2=round(behind, 1), walk_m=round(walk_m, 1) if walk_m < 1e8 else None))
+    return ops, np.isin(flab, ids)
+
+
+def floor_map(G, floor_z, traj, radius=8.0, body_m=BODY_M, ceil_z=None):
+    """The layers listed at the top of this file, on the horizontal grid of G."""
+    gl, res = G["gl"][:2], G["res"]
+    traj = np.asarray(traj, float)
+    shape = G["L"].shape[:2]
+    band_lo, band_hi = map(float, BAND)
+    if ceil_z is not None:                   # keep the band below a low ceiling (2.08 m basement -> 1.90 m)
+        band_hi = min(band_hi, max(band_lo + 0.4, (ceil_z - floor_z) - 0.18))
+    fz_xy, is_local = local_floor_grid(G, traj)
+    n, n_occ, n_free, floor_seen, ceil_seen = _columns(G, fz_xy if is_local else floor_z, (band_lo, band_hi))
+    ij = np.floor(traj[:, :2] / res).astype(np.int64) - gl
+    ij = ij[((ij >= 0) & (ij < np.array(shape))).all(1)]
+    seed = np.zeros(shape, bool); seed[ij[:, 0], ij[:, 1]] = True
+    domain = ndimage.distance_transform_edt(~seed) * res <= radius
+    blocked = n_occ > 0
+    open_ = ~blocked & (n_free >= OPEN_MIN * n)
+    unknown = ~blocked & (n - n_occ - n_free >= UNK_MIN * n) & domain
+
+    # Eroded C-space: centers where a body_m square fits without touching any obstacle.
+    # Dilation back gives the walkable floor footprint (for display/area), while standpoints
+    # and geodesic walking paths stay strictly inside the eroded C-space.
+    b = max(1, int(round(body_m / res)))
+    body = np.ones((b, b), bool)
+    eroded = ndimage.binary_erosion(open_, body)
+    walk = ndimage.binary_dilation(eroded, body) & open_
+    # Connect walked rooms safely: grow the trajectory up to b//2 steps strictly inside open_
+    # (never crosses walls), so walking slightly off-center in a narrow room still connects it.
+    seed_open = seed & open_
+    for _ in range(max(1, b // 2)):
+        seed_open = ndimage.binary_dilation(seed_open, S4) & open_
+    lab, _ = ndimage.label(eroded, S4)
+    stand_reach = eroded & np.isin(lab, np.unique(lab[seed_open & eroded]))
+    reach = ndimage.binary_dilation(stand_reach, body) & open_
+
+    # Cut-off regions count as a space to enter with support from below AND above:
+    #   floor seen   (excludes upper-floor windows & voids), and on indoor scans
+    #   ceiling seen (excludes ground-floor streets/courtyards seen through windows, which have
+    #                 flat ground at z=0 but open sky above).
+    off_stand = eroded & ~stand_reach & domain
+    olab, no = ndimage.label(off_stand, S4)
+    stand_cut = np.zeros(shape, bool)
+    if no:
+        ids = np.arange(1, no + 1)
+        ok = np.asarray(ndimage.mean(floor_seen, olab, ids)) >= SUPPORT_MIN
+        if ceil_z is not None:
+            ok &= np.asarray(ndimage.mean(ceil_seen, olab, ids)) >= CEIL_SUPPORT_MIN
+        stand_cut = np.isin(olab, ids[ok])
+    cut = ndimage.binary_dilation(stand_cut, body) & open_ & ~reach
+    nofloor = walk & ~reach & domain & ~cut
+    dist = geodesic(stand_reach, seed_open & stand_reach, res)          # walking distance along feasible standpoints
+    openings, opening = _openings(unknown, reach, dist, gl, res, b)
+
+    def share(layer):
+        return {k: float(layer[m].mean()) if m.any() else 0.0 for k, m in (("reach", reach), ("cut", cut), ("nofloor", nofloor))}
+    return dict(blocked=blocked, open=open_, unknown=unknown, walk=walk, reach=reach, cut=cut, nofloor=nofloor,
+                stand_reach=stand_reach, stand_cut=stand_cut, floor_seen=floor_seen, opening=opening, openings=openings,
+                dist=dist, domain=domain, seed=seed, gl=gl, res=res, body_m=body_m, band=(band_lo, round(band_hi, 2)),
+                floor_z=floor_z, ceil_z=ceil_z, floor_z_xy=fz_xy, local_floor=is_local,
+                floor_seen_share=share(floor_seen), ceil_seen_share=share(ceil_seen),
                 traj_on_walk=float(walk[ij[:, 0], ij[:, 1]].mean()) if len(ij) else 0.0,
                 traj_on_stand=float(stand_reach[ij[:, 0], ij[:, 1]].mean()) if len(ij) else 0.0)
 
@@ -261,22 +273,15 @@ def los_blocked(G, P0, P1, skip_end=0.25, step=0.07, chunk=400_000):
         v = b - a
         d = np.linalg.norm(v, axis=1)
         u = v / np.maximum(d, 1e-9)[:, None]
-        K = int(np.ceil(d.max() / step)) if len(d) else 0
         blk = np.zeros(len(a), bool)
-        for k in range(1, K + 1):
+        for k in itertools.count(1):             # one step further along every ray that is still open
             t = k * step
-            act = (t < d - skip_end) & ~blk
-            if not act.any():
-                if t > d.max():
-                    break
-                continue
-            p = a[act] + t * u[act]
-            c = np.floor(p / res).astype(np.int64) - gl
+            i = np.flatnonzero((t < d - skip_end) & ~blk)
+            if not len(i):
+                break
+            c = np.floor((a[i] + t * u[i]) / res).astype(np.int64) - gl
             inside = ((c >= 0) & (c < sh)).all(1)
-            hit = np.zeros(len(c), bool)
-            ci = c[inside]
-            hit[inside] = L[ci[:, 0], ci[:, 1], ci[:, 2]] == 1
-            idx = np.flatnonzero(act)
-            blk[idx[hit]] = True
+            i, c = i[inside], c[inside]
+            blk[i[L[c[:, 0], c[:, 1], c[:, 2]] == 1]] = True
         out[s:s + chunk] = blk
     return out

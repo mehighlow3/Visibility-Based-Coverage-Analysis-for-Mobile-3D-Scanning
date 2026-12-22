@@ -3,7 +3,7 @@
  "bound_cm": 7.1,
  "virtual_office_first_walk": {
   "strict": {
-   "compared_m2": 435.5,
+   "compared_m2": 435.4,
    "pass_pct": 75.1,
    "true_pct": 95.0,
    "wrong_pass_pct": 0.07,
@@ -11,7 +11,7 @@
    "wrong_fail_m2": 87.0
   },
   "3x3": {
-   "compared_m2": 435.5,
+   "compared_m2": 435.4,
    "pass_pct": 84.1,
    "true_pct": 95.0,
    "wrong_pass_pct": 0.19,
@@ -21,16 +21,16 @@
  },
  "institutGesamt": {
   "strict": {
-   "pass_pct": 87.0,
-   "surface_m2": 3076.4,
-   "priority_places": 12,
-   "pass_pct_same_surface": 87.0
+   "pass_pct": 87.5,
+   "surface_m2": 2944.0,
+   "priority_places": 8,
+   "pass_pct_same_surface": 87.5
   },
   "3x3": {
-   "pass_pct": 90.4,
-   "surface_m2": 3122.5,
-   "priority_places": 6,
-   "pass_pct_same_surface": 90.3
+   "pass_pct": 90.7,
+   "surface_m2": 2944.2,
+   "priority_places": 4,
+   "pass_pct_same_surface": 90.7
   }
  }
 }

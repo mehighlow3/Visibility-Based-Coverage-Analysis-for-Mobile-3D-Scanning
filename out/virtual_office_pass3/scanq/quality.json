@@ -32,28 +32,28 @@
   "ceil_z": 2.98,
   "sensor_height_m": 1.48,
   "warnings": [],
-  "surface_m2": 756.3,
-  "met_m2": 715.3,
-  "met_pct": 94.6,
+  "surface_m2": 690.8,
+  "met_m2": 649.9,
+  "met_pct": 94.1,
   "deficit_m2": 41.0,
   "deficit_by_kind": {
    "closer": 17.0,
    "enter": 0.0,
-   "explore": 0.2,
+   "explore": 0.3,
    "blocked": 0.3,
    "beyond": 0.0,
-   "again": 12.2,
+   "again": 12.1,
    "limit": 11.3
   },
   "deficit_never_seen_close_m2": 4.6,
   "deficit_seen_close_m2": 36.4,
   "closer_not_listed_m2": 12.5,
-  "met_pct_flat": 95.6,
+  "met_pct_flat": 95.1,
   "things_counted": false,
   "by_class": {
    "wall": {
-    "m2": 368.3,
-    "met_pct": 94.6
+    "m2": 302.9,
+    "met_pct": 93.4
    },
    "floor": {
     "m2": 152.5,
@@ -73,17 +73,17 @@
    },
    "top": {
     "m2": 19.1,
-    "met_pct": 84.4
+    "met_pct": 84.3
    },
    "clutter": {
     "m2": 94.0,
     "met_pct": 91.6
    }
   },
-  "things_m2": 113.2,
+  "things_m2": 113.1,
   "things_met_pct": 90.4,
-  "building_m2": 756.3,
-  "building_met_pct": 94.6,
+  "building_m2": 690.8,
+  "building_met_pct": 94.1,
   "hidden": {
    "floor_under_things_m2": 2.4,
    "wall_behind_things_m2": 8.0,
@@ -104,11 +104,13 @@
   "closer_frac": 0.75,
   "same_frac": 0.0,
   "second_look": false,
-  "outside_m2": 95.4,
+  "outside_m2": 160.9,
+  "outside_behind_line_m2": 0.0,
+  "window_lines": [],
   "achieved_pct": {
-   "2.5 cm": 51.6,
-   "5 cm": 42.9,
-   "10 cm": 5.0,
+   "2.5 cm": 56.5,
+   "5 cm": 37.5,
+   "10 cm": 5.4,
    "20 cm": 0.5
   },
   "floor": {
@@ -137,15 +139,15 @@
   },
   "actions": 2,
   "actions_gain_m2": 4.1,
-  "actions_gain_pct": 0.54,
+  "actions_gain_pct": 0.59,
   "priority_actions": 0,
   "priority_gain_m2": 0,
   "priority_gain_pct": 0.0,
   "time_s": {
-   "quality": 1.58,
+   "quality": 1.61,
    "dense_grid": 4.7,
    "plan": 3.3,
-   "total": 10.0
+   "total": 13.6
   },
   "recommendations": [
    "Keep within 3.44 m of target surfaces for 5 cm spacing (no gaps), and stay at least 0.5 m away (sensor blind zone; spaces narrower than 0.75\u20131 m cannot be scanned cleanly).",
@@ -175,7 +177,7 @@
    ],
    "clearance_m": 0.4,
    "area_m2": 2.3,
-   "gain_pct": 0.29,
+   "gain_pct": 0.32,
    "priority": "minor",
    "new_m2": 1.4,
    "closer_m2": 1.0,
@@ -211,7 +213,7 @@
    ],
    "clearance_m": 0.41,
    "area_m2": 2.1,
-   "gain_pct": 0.25,
+   "gain_pct": 0.28,
    "priority": "minor",
    "new_m2": 0.3,
    "closer_m2": 1.7,
